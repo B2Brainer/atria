@@ -77,9 +77,9 @@ def test_composition_default_construction_selects_the_real_platform_credential_a
     composition = Composition()
     try:
         if sys.platform == "darwin":
-            from adapters.credentials.adapter import CredentialAdapter
+            from adapters.credentials.macos_adapter import MacOSCredentialAdapter
 
-            assert isinstance(composition.credentials, CredentialAdapter)
+            assert isinstance(composition.credentials, MacOSCredentialAdapter)
         else:
             from adapters.credentials.windows_adapter import WindowsCredentialAdapter
 

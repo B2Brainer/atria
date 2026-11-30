@@ -31,7 +31,7 @@ Hexagonal architecture, established by Atria's authoritative design
     SQLAlchemy, schema migrations via Alembic (`adapters/persistence/migrations/`,
     no `alembic.ini` — `PersistenceAdapter` builds an in-memory `Config` and
     runs `upgrade("head")` on construction).
-  - `adapters/credentials/` (Increment 3): `CredentialAdapter`, macOS Keychain
+  - `adapters/credentials/` (Increment 3): `MacOSCredentialAdapter`, macOS Keychain
     via `pyobjc-framework-Security` direct bindings (in-process, no
     subprocess). Targets the legacy file-based Keychain, not the Data
     Protection keychain (`kSecUseDataProtectionKeychain`): that flag requires

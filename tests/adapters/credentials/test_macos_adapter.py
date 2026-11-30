@@ -15,7 +15,7 @@ if sys.platform != "darwin":
         allow_module_level=True,
     )
 
-from adapters.credentials.adapter import DEFAULT_SERVICE, KeychainAccessError
+from adapters.credentials.macos_adapter import DEFAULT_SERVICE, KeychainAccessError
 
 
 def test_test_namespace_is_distinct_from_production_default(service):
@@ -74,6 +74,6 @@ def test_no_secret_value_appears_in_adapter_source():
     import pathlib
 
     repo_root = pathlib.Path(__file__).resolve().parents[3]
-    source = (repo_root / "adapters" / "credentials" / "adapter.py").read_text()
+    source = (repo_root / "adapters" / "credentials" / "macos_adapter.py").read_text()
     assert "super-secret" not in source
     assert "persisted-secret" not in source

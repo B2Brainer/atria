@@ -135,7 +135,7 @@ ATRIA_BACKEND_DIR="$BACKEND_DIR" "$PYTHON_EXE" -c "
 import os
 import sys
 sys.path.insert(0, os.environ['ATRIA_BACKEND_DIR'])
-from adapters.credentials.adapter import CredentialAdapter
+from adapters.credentials.macos_adapter import MacOSCredentialAdapter
 from adapters.persistence.adapter import PersistenceAdapter
 from api.composition import Composition
 print('build-python-dist.sh: bundled runtime + backend import OK')
