@@ -313,12 +313,42 @@ export class BackendClient {
         clearTimeout(timeout);
         resolve();
       });
-      if (!this.tryKill(child, "SIGTERM")) {
-        // kill() itself failed synchronously (rare, but documented as
-        // possible for an invalid signal/permission case) — nothing will
-        // ever fire 'exit' for this attempt, so resolve immediately rather
-        // than waiting out the timeout for an event that can't arrive.
+      // Increment B: ending the backend's own stdin (the already-open
+      // JSON-RPC channel it is already reading via `for line in sys.stdin`,
+      // api/rpc.py's serve()) rather than sending a POSIX signal. Node's
+      // child.kill("SIGTERM") is documented to forcibly and immediately
+      // terminate a Windows child regardless of signal name, giving no
+      // graceful-shutdown opportunity there — to be confirmed by this
+      // increment's windows-latest CI run (backend.windows-runtime.test.ts),
+      // not assumed from documentation alone. Separately, by direct
+      // inspection (no `signal.signal`/SIGTERM handler exists anywhere under
+      // api/), the Python backend never installed one even on POSIX, so the
+      // old SIGTERM-based "graceful" phase was never actually graceful on
+      // any platform — this is why the fix below is applied uniformly
+      // rather than only on a Windows-specific code path (a deliberate,
+      // reported deviation from the spec's per-platform framing: see
+      // specs/increment-B-persistence-runtime-portability-hardening.md
+      // Open Decisions). Closing stdin's write end is a plain EOF, not a
+      // signal: the backend's own read loop ends on its own, letting it
+      // finish any in-flight work (api/rpc.py's `for line in in_stream`
+      // drains everything already written before observing EOF) and exit
+      // via its existing code path, identically on macOS, Linux, and
+      // Windows. The bounded timeout + SIGKILL fallback below remains the
+      // terminal backstop on every platform, unchanged.
+      try {
+        child.stdin.end();
+      } catch (err) {
+        // A synchronous throw here (documented as possible if the stream is
+        // already destroyed, e.g. raced by the stdin 'error' handler above)
+        // means no 'exit' will ever arrive as a RESULT of this call — mirrors
+        // the pre-Increment-B synchronous-kill-failure case: resolve
+        // immediately via the SIGKILL fallback rather than waiting out the
+        // full GRACEFUL_SHUTDOWN_TIMEOUT_MS for an event that can't come from
+        // this path (the child may still exit for some other unrelated
+        // reason, in which case the "exit" listener above still fires first).
+        this.onLog(`backend stdin end() failed: ${(err as Error).message}`);
         clearTimeout(timeout);
+        this.tryKill(child, "SIGKILL");
         resolve();
       }
     });
