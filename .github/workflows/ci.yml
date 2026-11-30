@@ -60,6 +60,38 @@ jobs:
       - run: npm run test
       - run: npm run lint
 
+  # Increment B (persistence/runtime portability hardening): proves, on a
+  # real windows-latest runner, that BackendClient.stop() gives the backend
+  # a real shutdown opportunity (not just child.kill()'s Windows-forced
+  # termination) and that userData-derived DB/log paths actually work
+  # end-to-end against the real Python backend
+  # (backend.windows-runtime.test.ts). Also runs the full Node fixture-based
+  # suite (backend.test.ts et al.) on Windows, since none of it ran there
+  # before this increment. Scoped to this increment's acceptance criteria
+  # only — Windows packaging/build/release CI is reserved for Increments C/D.
+  desktop-windows:
+    name: Desktop (Node 24 LTS, Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked
+        working-directory: .
+      - run: npm ci
+      - run: npm run test
+
   # Packaged-artifact smoke test: the two jobs above only ever exercise
   # source code on ubuntu-latest — electron-builder's `--mac` target, and
   # the packaged resourcesPath/symlink resolution it depends on, cannot be
