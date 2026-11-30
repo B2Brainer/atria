@@ -1,16 +1,9 @@
-import sys
 import uuid
 
 import pytest
-
-if sys.platform != "darwin":
-    pytest.skip(
-        "CredentialAdapter requires the macOS Security framework (darwin only); "
-        "this is the documented non-macOS CI skip fallback (AGENTS.md).",
-        allow_module_level=True,
-    )
-
-from adapters.credentials.adapter import CredentialAdapter, KeychainItemNotFoundError
+from adapters.credentials.fake import FakeCredentialAdapter
+from adapters.credentials.select import UnsupportedPlatformError, real_credential_adapter
+from core.ports.credentials import CredentialNotFoundError
 
 TEST_SERVICE_PREFIX = "com.atria.credentials.test"
 
@@ -22,7 +15,13 @@ def service():
 
 @pytest.fixture
 def adapter(service):
-    return CredentialAdapter(service=service)
+    # A real, OS-native CredentialPort exists only for darwin/win32; on any
+    # other platform (e.g. Linux CI) the contract tests in test_adapter.py
+    # run against the in-memory fake instead of being skipped outright.
+    try:
+        return real_credential_adapter(service)
+    except UnsupportedPlatformError:
+        return FakeCredentialAdapter()
 
 
 @pytest.fixture
@@ -32,5 +31,5 @@ def cleanup(adapter):
     for reference in created:
         try:
             adapter.delete(reference)
-        except KeychainItemNotFoundError:
+        except CredentialNotFoundError:
             pass  # already deleted by the test itself — expected, not a leak

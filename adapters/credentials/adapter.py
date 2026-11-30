@@ -23,6 +23,8 @@ never read, write, or delete a production credential entry.
 
 from __future__ import annotations
 
+from core.ports.credentials import CredentialAccessError as _CredentialAccessError
+from core.ports.credentials import CredentialNotFoundError as _CredentialNotFoundError
 from core.ports.credentials import CredentialPort
 from Security import (
     SecItemAdd,
@@ -37,11 +39,11 @@ from Security import (
 DEFAULT_SERVICE = "com.atria.credentials"
 
 
-class KeychainAccessError(RuntimeError):
+class KeychainAccessError(_CredentialAccessError):
     """Raised when the Keychain reports a failure other than item-not-found."""
 
 
-class KeychainItemNotFoundError(LookupError):
+class KeychainItemNotFoundError(_CredentialNotFoundError):
     """Raised when no Keychain item exists for the requested reference."""
 
 

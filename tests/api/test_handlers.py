@@ -1,17 +1,9 @@
 """Acceptance criteria 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15: `api/`'s seven operations."""
 
 import json
-import sys
 import uuid
 
 import pytest
-
-if sys.platform != "darwin":
-    pytest.skip(
-        "api/'s composition wires a real CredentialAdapter (darwin only); see conftest.py.",
-        allow_module_level=True,
-    )
-
 from api.handlers import dispatch_table
 from api.rpc import RpcDispatcher
 from core.interaction.models import ExecutionMetrics, InteractionResult
@@ -39,13 +31,67 @@ def test_dispatch_table_covers_exactly_the_seven_operations(handlers):
 
 
 def test_composition_wires_real_adapters(composition):
-    from adapters.credentials.adapter import CredentialAdapter
+    from adapters.credentials.fake import FakeCredentialAdapter
     from adapters.persistence.adapter import PersistenceAdapter
     from adapters.providers.adapter import AIProviderAdapter
 
-    assert isinstance(composition.credentials, CredentialAdapter)
+    # Increment A: this fixture injects the in-memory fake CredentialPort
+    # (see tests/api/conftest.py) so this suite runs on every platform, not
+    # just darwin/win32; persistence and the provider adapter remain real.
+    assert isinstance(composition.credentials, FakeCredentialAdapter)
     assert isinstance(composition.persistence, PersistenceAdapter)
     assert isinstance(composition.provider_adapter, AIProviderAdapter)
+
+
+def test_composition_default_construction_selects_the_real_platform_credential_adapter(
+    tmp_path, monkeypatch
+):
+    # Unlike the `composition` fixture above (which injects the fake so the
+    # rest of this suite runs on every platform), this test exercises
+    # `Composition()`'s actual default (no-override) constructor path — the
+    # one real production code takes — so that path keeps executable
+    # regression coverage rather than only AC1's static inspection.
+    #
+    # Two invariants this must never violate (caught in review, both real):
+    # (1) the platform check MUST happen before constructing Composition() —
+    #     real_credential_adapter() raises RuntimeError outright on a
+    #     platform with no real adapter (e.g. Linux CI), which would error
+    #     this test rather than skip it;
+    #     (2) a real adapter constructed here MUST use a test-scoped
+    #     namespace, never the production default — otherwise its cleanup
+    #     could delete a developer's real, already-stored credentials.
+    import sys
+    import uuid
+
+    if sys.platform not in ("darwin", "win32"):
+        pytest.skip("no real CredentialPort implementation for this platform")
+
+    from api.composition import Composition
+
+    monkeypatch.setenv("ATRIA_DB_PATH", str(tmp_path / "atria.sqlite3"))
+    monkeypatch.setenv(
+        "ATRIA_KEYCHAIN_SERVICE", f"com.atria.credentials.test.{uuid.uuid4().hex[:8]}"
+    )
+    monkeypatch.delenv("ATRIA_CREDENTIALS_BACKEND", raising=False)
+
+    composition = Composition()
+    try:
+        if sys.platform == "darwin":
+            from adapters.credentials.adapter import CredentialAdapter
+
+            assert isinstance(composition.credentials, CredentialAdapter)
+        else:
+            from adapters.credentials.windows_adapter import WindowsCredentialAdapter
+
+            assert isinstance(composition.credentials, WindowsCredentialAdapter)
+    finally:
+        for provider_id in composition.providers:
+            try:
+                composition.credentials.delete(
+                    composition.providers[provider_id].credential_reference
+                )
+            except LookupError:
+                pass
 
 
 def test_initiate_reaches_core_and_returns_serialized_record(handlers, composition):

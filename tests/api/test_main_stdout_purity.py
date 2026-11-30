@@ -15,22 +15,16 @@ import sys
 import uuid
 from pathlib import Path
 
-import pytest
-
-if sys.platform != "darwin":
-    pytest.skip(
-        "api/'s composition wires a real CredentialAdapter (darwin only); see "
-        "tests/api/conftest.py.",
-        allow_module_level=True,
-    )
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_stdout_carries_only_json_rpc_messages_even_when_a_request_fails(tmp_path):
     env = dict(os.environ)
     env["ATRIA_DB_PATH"] = str(tmp_path / "atria.sqlite3")
-    env["ATRIA_KEYCHAIN_SERVICE"] = f"com.atria.credentials.test.{uuid.uuid4().hex[:8]}"
+    # Real OS-native CredentialPort adapters are darwin/win32-only; this test
+    # only exercises stdout/stderr framing, not the credential store, so the
+    # subprocess is forced onto the in-memory fake to run on every platform.
+    env["ATRIA_CREDENTIALS_BACKEND"] = "fake"
 
     process = subprocess.Popen(
         [sys.executable, "-m", "api"],
