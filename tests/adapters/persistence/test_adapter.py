@@ -1,5 +1,6 @@
 import os
 import stat
+import sys
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -108,6 +109,11 @@ def test_construction_against_fresh_database_requires_no_manual_migration(db_pat
 def test_database_file_is_restricted_to_owner_permissions(db_path):
     PersistenceAdapter(db_path)
 
+    if sys.platform == "win32":
+        # Increment A: POSIX mode bits have no NTFS equivalent; the adapter
+        # deliberately no-ops os.chmod there (adapters/persistence/adapter.py
+        # _restrict_permissions) rather than mask a non-restriction as one.
+        return
     mode = stat.S_IMODE(os.stat(db_path).st_mode)
     assert mode == 0o600
 
@@ -322,8 +328,10 @@ def test_backup_is_written_before_a_pending_migration_applies(tmp_path, db_path)
 
     backups = list(backups_dir.iterdir())
     assert len(backups) == 1
-    assert stat.S_IMODE(os.stat(backups[0]).st_mode) == 0o600
-    assert stat.S_IMODE(os.stat(backups_dir).st_mode) == 0o700
+    if sys.platform != "win32":
+        # Increment A: see test_database_file_is_restricted_to_owner_permissions.
+        assert stat.S_IMODE(os.stat(backups[0]).st_mode) == 0o600
+        assert stat.S_IMODE(os.stat(backups_dir).st_mode) == 0o700
 
 
 def test_backup_restores_to_a_readable_consistent_database(tmp_path, db_path):

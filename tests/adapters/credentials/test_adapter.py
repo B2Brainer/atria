@@ -75,8 +75,16 @@ def test_no_subprocess_spawned_during_store_get_delete(adapter, cleanup):
     with (
         patch("subprocess.Popen", side_effect=AssertionError("subprocess.Popen invoked")),
         patch("subprocess.run", side_effect=AssertionError("subprocess.run invoked")),
-        patch("os.posix_spawn", side_effect=AssertionError("os.posix_spawn invoked")),
-        patch("os.posix_spawnp", side_effect=AssertionError("os.posix_spawnp invoked")),
+        # os.posix_spawn/os.posix_spawnp are POSIX-only (confirmed on a real
+        # windows-latest CI run: `AttributeError: <module 'os' (frozen)> does
+        # not have the attribute 'posix_spawn'`) — applied only where they
+        # exist, like os.fork/os.startfile below.
+        patch("os.posix_spawn", side_effect=AssertionError("os.posix_spawn invoked"))
+        if hasattr(os, "posix_spawn")
+        else _noop_context(),
+        patch("os.posix_spawnp", side_effect=AssertionError("os.posix_spawnp invoked"))
+        if hasattr(os, "posix_spawnp")
+        else _noop_context(),
         patch("os.execv", side_effect=AssertionError("os.execv invoked")),
         patch("os.execve", side_effect=AssertionError("os.execve invoked")),
         patch("os.execvp", side_effect=AssertionError("os.execvp invoked")),
