@@ -22,13 +22,16 @@ const isWindows = process.platform === "win32";
 const describeOnWindows = isWindows ? describe : describe.skip;
 
 // Resolved once, outside any test, so BackendClient spawns the real Python
-// interpreter directly — not through the `uv run` wrapper. Going through
-// `uv` would put a second process between Node and the backend: whether that
-// wrapper forwards stdin EOF and exit status transparently on Windows (no
-// POSIX process groups there) is exactly the kind of assumption this
-// increment exists to stop making. `ATRIA_PYTHON` is the established direct-
-// interpreter override hook (see backend.ts's constructor), so this reuses
-// it rather than adding a new one.
+// interpreter directly as its `command` — not through the `uv run` wrapper.
+// Going through `uv` would put a second process between Node and the
+// backend: whether that wrapper forwards stdin EOF and exit status
+// transparently on Windows (no POSIX process groups there) is exactly the
+// kind of assumption this increment exists to stop making. This is the same
+// SHAPE of invocation index.ts's own `ATRIA_PYTHON` override branch already
+// uses (an interpreter path invoked directly, no wrapper) — not that
+// mechanism itself (this test does not set the env var; it passes the
+// resolved path straight through as BackendClient's `command` constructor
+// argument).
 const pythonExecutable = isWindows
   ? execFileSync("uv", ["run", "python", "-c", "import sys; print(sys.executable)"], {
       cwd: repoRoot,
