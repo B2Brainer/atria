@@ -11,10 +11,15 @@ import { describe, expect, it } from "vitest";
 
 const DESKTOP_ROOT = path.resolve(__dirname, "../..");
 
+// Normalize CRLF to LF: a Windows git checkout (this file's own CI target,
+// the `Desktop (Node 24 LTS, Windows)` job) converts committed LF line
+// endings to CRLF by default, which would otherwise break every literal
+// "\n"-embedded string match below on Windows while passing identically on
+// macOS/Linux.
 const electronBuilderConfig = readFileSync(
   path.join(DESKTOP_ROOT, "electron-builder.yml"),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 const packageJson = JSON.parse(readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf8"));
 
 describe("electron-builder Windows target (AC 1)", () => {
