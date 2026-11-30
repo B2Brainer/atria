@@ -338,12 +338,18 @@ export class BackendClient {
       try {
         child.stdin.end();
       } catch (err) {
-        // Documented as possible if the stream is already destroyed (e.g.
-        // raced by the stdin 'error' handler above) — nothing will ever
-        // fire 'exit' as a result of this call in that case, so resolve via
-        // the existing SIGKILL fallback path on the timeout above rather
-        // than assume 'exit' is still coming.
+        // A synchronous throw here (documented as possible if the stream is
+        // already destroyed, e.g. raced by the stdin 'error' handler above)
+        // means no 'exit' will ever arrive as a RESULT of this call — mirrors
+        // the pre-Increment-B synchronous-kill-failure case: resolve
+        // immediately via the SIGKILL fallback rather than waiting out the
+        // full GRACEFUL_SHUTDOWN_TIMEOUT_MS for an event that can't come from
+        // this path (the child may still exit for some other unrelated
+        // reason, in which case the "exit" listener above still fires first).
         this.onLog(`backend stdin end() failed: ${(err as Error).message}`);
+        clearTimeout(timeout);
+        this.tryKill(child, "SIGKILL");
+        resolve();
       }
     });
   }
