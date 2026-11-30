@@ -148,7 +148,23 @@ if ($null -eq $RuntimeDir) {
 $TmpRuntime = Join-Path $ResourcesDir ".python-dist-runtime-tmp"
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TmpRuntime
 Move-Item -Path $RuntimeDir.FullName -Destination $TmpRuntime
-Remove-Item -Recurse -Force $PythonDistDir
+
+# The real runtime directory is already moved out above; what remains under
+# $PythonDistDir is, at most, uv's own unqualified copy/link plus incidental
+# install metadata -- but `Remove-Item -Recurse -Force` on a directory whose
+# CHILD is itself a reparse point can still delete through that child into
+# its target's contents on PowerShell 5.1. Remove each reparse-point child
+# with a non-recursive delete (removing the link itself, never its target)
+# before recursively removing everything else, so no deletion here ever
+# follows a reparse point.
+Get-ChildItem -LiteralPath $PythonDistDir -Force -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        Remove-Item -LiteralPath $_.FullName -Force
+    } else {
+        Remove-Item -LiteralPath $_.FullName -Recurse -Force
+    }
+}
+Remove-Item -LiteralPath $PythonDistDir -Force
 Move-Item -Path $TmpRuntime -Destination $PythonDistDir
 
 $PythonExe = Join-Path $PythonDistDir "python.exe"
