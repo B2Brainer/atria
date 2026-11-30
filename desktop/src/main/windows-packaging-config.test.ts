@@ -18,11 +18,12 @@ const electronBuilderConfig = readFileSync(
 const packageJson = JSON.parse(readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf8"));
 
 describe("electron-builder Windows target (AC 1)", () => {
-  it("adds a win: stanza targeting exactly nsis", () => {
-    // An exact literal match, not a loose regex: a loose /target:\s*\n\s*-\s*nsis/
-    // would still pass for "- nsis-web" or a target list with extra entries
-    // after nsis.
-    expect(electronBuilderConfig).toContain("win:\n  target:\n    - nsis\n");
+  it("adds a win: stanza targeting exactly nsis, with nothing after it", () => {
+    // A `toContain` check alone would still pass if further keys or target
+    // entries followed "- nsis" elsewhere in the file (e.g. a second target
+    // or a trailing stanza) -- win: is the last top-level key in this file,
+    // so assert the stanza is also the literal end of the file's content.
+    expect(electronBuilderConfig.endsWith("win:\n  target:\n    - nsis\n")).toBe(true);
   });
 
   it("leaves the existing mac: stanza byte-for-byte unchanged", () => {
