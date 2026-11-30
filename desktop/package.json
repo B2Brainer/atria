@@ -15,7 +15,9 @@
     "test": "vitest run",
     "lint": "eslint .",
     "package:prepare-python": "bash scripts/build-python-dist.sh",
-    "package:mac": "npm run build && npm run package:prepare-python && electron-builder --mac --config electron-builder.yml"
+    "package:prepare-python:win": "powershell -ExecutionPolicy Bypass -File scripts/build-python-dist.ps1",
+    "package:mac": "npm run build && npm run package:prepare-python && electron-builder --mac --config electron-builder.yml",
+    "package:win": "npm run build && npm run package:prepare-python:win && electron-builder --win --config electron-builder.yml"
   },
   "devDependencies": {
     "@electron/notarize": "^3.0.0",
