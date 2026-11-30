@@ -65,24 +65,45 @@ function Resolve-OneReparsePoint([string]$LiteralPath) {
 # earlier version of this function) still leaves an ancestor directory
 # junction/symlink unresolved and able to redirect every path built under it.
 # A loop guard prevents an infinite cycle from a circular reparse chain.
-function Resolve-RealDirectory([string]$LiteralPath) {
-    $absolute = (Resolve-Path -LiteralPath $LiteralPath).Path
+function Resolve-RealDirectory([string]$LiteralPath, [hashtable]$VisitedAcrossCalls) {
+    if ($null -eq $VisitedAcrossCalls) {
+        $VisitedAcrossCalls = @{}
+    }
+    $absolute = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $LiteralPath).Path)
+    # Keep the root WITH its trailing separator (`C:\`, not `C:`): .NET's own
+    # Join-Path/Path.Combine treats "C:" (no trailing separator) as a
+    # drive-RELATIVE path (relative to that drive's current directory, a
+    # different and non-deterministic location), not "C:\" (the drive's
+    # root) -- trimming it here would silently produce an unrooted path every
+    # later Join-Path call then builds on.
     $root = [System.IO.Path]::GetPathRoot($absolute)
     $parts = $absolute.Substring($root.Length).Split(
         [System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar
     ) | Where-Object { $_ -ne "" }
 
-    $current = $root.TrimEnd('\', '/')
+    $current = $root
     foreach ($part in $parts) {
         $current = Join-Path $current $part
-        $visited = @{}
         while (Test-IsReparsePoint $current) {
-            if ($visited.ContainsKey($current)) {
+            # Canonicalize before the cycle check: an uncanonicalized
+            # relative target (e.g. "..\..\x") joined textually could
+            # describe the same real location under two different-looking
+            # strings, evading a check keyed on the raw joined path.
+            $current = [System.IO.Path]::GetFullPath($current)
+            if ($VisitedAcrossCalls.ContainsKey($current)) {
                 Write-Error -ErrorAction Continue "error: symlink/junction loop detected resolving $LiteralPath at $current"
                 exit 1
             }
-            $visited[$current] = $true
-            $current = Resolve-OneReparsePoint $current
+            $VisitedAcrossCalls[$current] = $true
+            $target = Resolve-OneReparsePoint $current
+            # The target itself may traverse further reparse-point ancestors
+            # of its OWN (e.g. a junction whose recorded target sits under a
+            # different drive's own junctioned path) -- fully resolve it
+            # (component by component, same as this function does) before
+            # treating it as this component's real location, rather than
+            # substituting it in and only re-checking the combined string as
+            # one opaque unit.
+            $current = Resolve-RealDirectory $target $VisitedAcrossCalls
         }
     }
     return $current
@@ -96,16 +117,25 @@ function Resolve-RealDirectory([string]$LiteralPath) {
 # link itself, never its target) -- walking the real tree by hand instead of
 # handing the whole subtree to -Recurse.
 function Remove-DirectorySafely([string]$LiteralPath) {
-    if (-not (Test-Path -LiteralPath $LiteralPath)) {
-        if (Test-IsReparsePoint $LiteralPath) {
-            # Dangling reparse point: Test-Path reports it absent (its
-            # target doesn't exist) even though the reparse point entry
-            # itself is real and must still be removed.
-            Remove-Item -LiteralPath $LiteralPath -Force
-        }
+    $item = Get-Item -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) {
+        # Does not exist, and (per Get-Item -Force returning nothing, not
+        # Test-Path, which can misreport a dangling reparse point as absent)
+        # is not merely a dangling reparse point either -- nothing to remove.
         return
     }
-    if (Test-IsReparsePoint $LiteralPath) {
+    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        Remove-Item -LiteralPath $LiteralPath -Force
+        return
+    }
+    if (-not $item.PSIsContainer) {
+        # A plain file: removing it once is this call's entire job. Falling
+        # through to the container branch below would call Get-ChildItem on
+        # a leaf path -- which PowerShell's filesystem provider answers by
+        # returning the leaf item itself, not an error -- making the
+        # ForEach-Object below delete this same file, and the unconditional
+        # Remove-Item after the loop then fail on an already-gone path under
+        # $ErrorActionPreference = "Stop".
         Remove-Item -LiteralPath $LiteralPath -Force
         return
     }
