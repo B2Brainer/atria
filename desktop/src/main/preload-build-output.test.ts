@@ -16,24 +16,26 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 const desktopRoot = path.resolve(__dirname, "../..");
 const preloadOutputPath = path.join(desktopRoot, "out/preload/index.js");
-// The already-installed local binary, not `npx electron-vite`: npx resolves
-// and may fetch from the registry if its local-first lookup ever misses,
-// which a test has no business doing (network access, version drift).
-const electronViteBin = path.join(desktopRoot, "node_modules/.bin/electron-vite");
+// The already-installed local package's own JS entry point, invoked via the
+// current `node` binary (`process.execPath`) — not the `node_modules/.bin`
+// shim and not `npx electron-vite`. Increment B: on Windows, the `.bin` shim
+// is a `.cmd` batch script, not a native executable; running it requires
+// `shell: true`, which in turn requires the invoked path itself to be quoted
+// (Node does not quote it automatically), silently breaking on any checkout
+// path containing a space. Spawning node directly on electron-vite's own
+// `.js` entry sidesteps both problems at once, identically on every
+// platform, no shell involved. `npx` is avoided for its own reason: it
+// resolves and may fetch from the registry if its local-first lookup ever
+// misses, which a test has no business doing (network access, version
+// drift). This is the first time this test (or the desktop suite at all)
+// had ever run on Windows — the desktop test suite had no Windows CI job
+// before this increment added one — so neither gap was exposed until now.
+const electronViteEntry = path.join(desktopRoot, "node_modules/electron-vite/bin/electron-vite.js");
 
 beforeAll(() => {
-  // Increment B: npm installs a local bin as a `.cmd` shim on Windows, which
-  // Node cannot execute directly via execFileSync without `shell: true` (a
-  // `.cmd`/`.bat` file is a batch script, not a native executable — Node's
-  // own docs call this out for spawn/execFile). This is the first time this
-  // test has ever run on Windows (the desktop test suite had no Windows CI
-  // job before this increment added one), so the gap was never exposed
-  // until now. `electronViteBin`/"build" are both fixed, non-user-supplied
-  // values, so `shell: true` here carries no injection risk.
-  execFileSync(electronViteBin, ["build"], {
+  execFileSync(process.execPath, [electronViteEntry, "build"], {
     cwd: desktopRoot,
     stdio: "pipe",
-    shell: process.platform === "win32",
   });
 }, 60_000);
 
