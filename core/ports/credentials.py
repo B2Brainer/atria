@@ -3,6 +3,14 @@
 from abc import ABC, abstractmethod
 
 
+class CredentialNotFoundError(LookupError):
+    """Raised by any CredentialPort implementation when `reference` has no stored secret."""
+
+
+class CredentialAccessError(RuntimeError):
+    """Raised by any CredentialPort implementation on an underlying storage failure."""
+
+
 class CredentialPort(ABC):
     @abstractmethod
     def get(self, reference: str) -> str:

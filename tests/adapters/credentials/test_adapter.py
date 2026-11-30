@@ -1,22 +1,17 @@
+"""CredentialPort contract tests — run against whichever adapter `conftest.py`'s
+`adapter` fixture resolves to for the running platform (the real macOS Keychain
+adapter on darwin, the real Windows Credential Manager adapter on win32, or the
+in-memory fake elsewhere), so this suite executes (not skips) on every CI
+platform. Adapter-internals tests specific to one platform's real adapter live
+in `test_macos_adapter.py` / `test_windows_adapter.py` instead.
+"""
+
+import os
 import subprocess
-import sys
-from unittest.mock import patch
 
 import pytest
-
-if sys.platform != "darwin":
-    pytest.skip(
-        "CredentialAdapter requires the macOS Security framework (darwin only); "
-        "this is the documented non-macOS CI skip fallback (AGENTS.md).",
-        allow_module_level=True,
-    )
-
-from adapters.credentials.adapter import (
-    DEFAULT_SERVICE,
-    CredentialAdapter,
-    KeychainAccessError,
-    KeychainItemNotFoundError,
-)
+from adapters.credentials.fake import FakeCredentialAdapter
+from core.ports.credentials import CredentialNotFoundError
 
 
 def test_store_then_get_returns_same_secret(adapter, cleanup):
@@ -39,51 +34,43 @@ def test_delete_then_get_raises(adapter, cleanup):
     adapter.store("ref-3", "secret")
     adapter.delete("ref-3")
 
-    with pytest.raises(KeychainItemNotFoundError):
+    with pytest.raises(CredentialNotFoundError):
         adapter.get("ref-3")
 
 
 def test_get_for_never_stored_reference_raises(adapter):
-    with pytest.raises(KeychainItemNotFoundError):
+    with pytest.raises(CredentialNotFoundError):
         adapter.get("never-stored-reference")
 
 
-def test_durability_across_adapter_recreation(service, cleanup):
+def test_delete_for_never_stored_reference_raises(adapter):
+    with pytest.raises(CredentialNotFoundError):
+        adapter.delete("never-stored-reference")
+
+
+def test_durability_across_adapter_recreation(adapter, service, cleanup):
+    # The in-memory fake has no persistence across instances by design (it is
+    # a test double, not a real store); durability is a real-adapter-only
+    # property, already covered for the fake by its own construction.
+    if isinstance(adapter, FakeCredentialAdapter):
+        pytest.skip("FakeCredentialAdapter has no cross-instance persistence to verify")
+
     cleanup.append("ref-restart")
 
-    first = CredentialAdapter(service=service)
+    from adapters.credentials.select import real_credential_adapter
+
+    first = real_credential_adapter(service)
     first.store("ref-restart", "persisted-secret")
     del first
 
-    second = CredentialAdapter(service=service)
+    second = real_credential_adapter(service)
     assert second.get("ref-restart") == "persisted-secret"
-
-
-def test_forced_keychain_failure_propagates_on_store(adapter):
-    with patch.object(adapter, "_sec_item_add", return_value=-34018):
-        with pytest.raises(KeychainAccessError):
-            adapter.store("forced-fail", "secret")
-
-
-def test_forced_keychain_failure_propagates_on_get(adapter):
-    with patch.object(adapter, "_sec_item_copy_matching", return_value=(-34018, None)):
-        with pytest.raises(KeychainAccessError):
-            adapter.get("forced-fail")
-
-
-def test_forced_keychain_failure_propagates_on_delete(adapter):
-    with patch.object(adapter, "_sec_item_delete", return_value=-34018):
-        with pytest.raises(KeychainAccessError):
-            adapter.delete("forced-fail")
-
-
-def test_test_namespace_is_distinct_from_production_default(service):
-    assert service != DEFAULT_SERVICE
-    assert ".test." in service
 
 
 def test_no_subprocess_spawned_during_store_get_delete(adapter, cleanup):
     cleanup.append("ref-no-subprocess")
+
+    from unittest.mock import patch
 
     with (
         patch("subprocess.Popen", side_effect=AssertionError("subprocess.Popen invoked")),
@@ -98,56 +85,30 @@ def test_no_subprocess_spawned_during_store_get_delete(adapter, cleanup):
         patch("os.popen", side_effect=AssertionError("os.popen invoked")),
         # os.spawn*/os.execl*/os.execlp/os.execle are pure-Python wrappers over
         # os.fork()+os.exec*() (CPython's os.py _spawnvef); patching os.fork
-        # here closes the entire os.spawn* family in one patch (verified
-        # directly: os.spawnv raises through this patch, not through
-        # posix_spawn), and os.execv/execve/execvp above already cover
-        # os.execl/execle/execlp transitively (also verified directly).
-        patch("os.fork", side_effect=AssertionError("os.fork invoked")),
+        # here closes the entire os.spawn* family in one patch, and
+        # os.execv/execve/execvp above already cover os.execl/execle/execlp
+        # transitively. On a platform without os.fork (e.g. Windows), the
+        # patch target simply doesn't exist, so it is applied conditionally.
+        patch("os.fork", side_effect=AssertionError("os.fork invoked"))
+        if hasattr(os, "fork")
+        else _noop_context(),
     ):
         adapter.store("ref-no-subprocess", "secret")
         assert adapter.get("ref-no-subprocess") == "secret"
         adapter.delete("ref-no-subprocess")
 
 
+class _noop_context:
+    def __enter__(self):
+        return None
+
+    def __exit__(self, *exc_info):
+        return False
+
+
 def test_subprocess_patch_guard_is_effective():
+    from unittest.mock import patch
+
     with patch("subprocess.run", side_effect=AssertionError("subprocess.run invoked")):
         with pytest.raises(AssertionError):
             subprocess.run(["true"])
-
-
-def test_store_uses_exact_accessibility_class_and_no_data_protection_flag(adapter, cleanup):
-    from Security import (
-        kSecAttrAccessible,
-        kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        kSecUseDataProtectionKeychain,
-    )
-
-    cleanup.append("ref-accessibility")
-    captured_queries: list[dict] = []
-    original_add = adapter._sec_item_add
-
-    def spy_add(query):
-        captured_queries.append(dict(query))
-        return original_add(query)
-
-    with patch.object(adapter, "_sec_item_add", side_effect=spy_add):
-        adapter.store("ref-accessibility", "secret")
-
-    assert captured_queries, "expected _sec_item_add to be invoked"
-    query = captured_queries[0]
-    assert query[kSecAttrAccessible] == kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-
-    # A string/substring check on these PyObjC-bridged constants is a tautology:
-    # str(kSecUseDataProtectionKeychain) is its underlying four-char CFString
-    # code (e.g. "nleg"), never the Python constant's name. The only genuine
-    # check is object identity/equality against the actual constant.
-    assert not any(key == kSecUseDataProtectionKeychain for key in query)
-
-
-def test_no_secret_value_appears_in_adapter_source():
-    import pathlib
-
-    repo_root = pathlib.Path(__file__).resolve().parents[3]
-    source = (repo_root / "adapters" / "credentials" / "adapter.py").read_text()
-    assert "super-secret" not in source
-    assert "persisted-secret" not in source

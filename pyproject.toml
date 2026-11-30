@@ -9,6 +9,7 @@ dependencies = [
     "sqlalchemy>=2.0,<3",
     "alembic>=1.13,<2",
     "pyobjc-framework-Security>=10.3,<12; sys_platform == 'darwin'",
+    "pywin32>=306,<311; sys_platform == 'win32'",
 ]
 
 [dependency-groups]

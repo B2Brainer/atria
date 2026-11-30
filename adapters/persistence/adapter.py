@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -39,13 +40,23 @@ class PersistenceAdapter(PersistencePort):
         self._run_migrations()
         self._restrict_file_permissions()
 
+    @staticmethod
+    def _restrict_permissions(path: str | Path, mode: int) -> None:
+        # POSIX permission bits (owner-only 0600/0700) have no equivalent
+        # meaning for os.chmod on Windows (NTFS uses ACLs, not a mode mask);
+        # a no-op here on win32, rather than a call whose effect would be
+        # silently ignored or inconsistent, keeps this explicit.
+        if sys.platform == "win32":
+            return
+        os.chmod(path, mode)
+
     def _restrict_file_permissions(self) -> None:
         # Interaction records are local-only but unencrypted at rest; restrict
         # the file to the owner (0600) rather than leaving it at the process
         # umask default. No-op for ":memory:" (no file exists).
         if self._db_path == ":memory:" or not os.path.exists(self._db_path):
             return
-        os.chmod(self._db_path, 0o600)
+        self._restrict_permissions(self._db_path, 0o600)
 
     def _run_migrations(self) -> None:
         # Drive Alembic off this adapter's own connection (config.attributes,
@@ -95,7 +106,7 @@ class PersistenceAdapter(PersistencePort):
         # or `-wal`/`-shm` sidecar copying itself.
         backups_dir = Path(self._db_path).resolve().parent / "backups"
         backups_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(backups_dir, 0o700)
+        self._restrict_permissions(backups_dir, 0o700)
         db_name = Path(self._db_path).name
         # A short random suffix alongside the second-resolution timestamp:
         # VACUUM INTO refuses to overwrite an existing destination file, so
@@ -116,7 +127,7 @@ class PersistenceAdapter(PersistencePort):
         # InteractionRecord data _restrict_file_permissions() already
         # restricts for the live database file; match that here rather than
         # leaving it at the process umask default.
-        os.chmod(backup_path, 0o600)
+        self._restrict_permissions(backup_path, 0o600)
 
         logger.info("pre-migration backup written to %s", backup_path)
 

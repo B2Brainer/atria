@@ -58,5 +58,16 @@ def keychain_service() -> str:
     return os.environ.get("ATRIA_KEYCHAIN_SERVICE", "com.atria.credentials")
 
 
+def credentials_backend() -> str | None:
+    """Test-only override selecting a non-platform-native CredentialPort.
+
+    Unset in production: the composition root otherwise always selects the
+    real, OS-native adapter for the running platform (darwin/win32). Set to
+    ``"fake"`` only by subprocess-spawning tests that need the API layer to
+    run without a real OS credential store (e.g. on Linux CI, where no real
+    CredentialPort implementation exists)."""
+    return os.environ.get("ATRIA_CREDENTIALS_BACKEND")
+
+
 def log_path() -> str:
     return os.environ.get("ATRIA_LOG_PATH", str(_REPO_ROOT / "logs" / "atria-backend.log"))

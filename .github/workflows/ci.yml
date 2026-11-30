@@ -23,6 +23,24 @@ jobs:
       - run: uv run ruff check .
       - run: python3 scripts/check-agent-frontmatter.py
 
+  # Increment A (Windows credential portability): proves the Windows
+  # CredentialPort adapter and the now-unskipped API/integration test layer
+  # both pass on a real windows-latest runner. Scoped to this increment's
+  # acceptance criteria only — Windows packaging/build/release CI is
+  # reserved for later increments (C/D).
+  python-windows:
+    name: Python (3.13, Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked
+      - run: uv run pytest -q
+
   desktop:
     name: Desktop (Node 24 LTS)
     runs-on: ubuntu-latest

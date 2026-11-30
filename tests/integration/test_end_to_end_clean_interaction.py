@@ -9,7 +9,8 @@ provisioned credential), but must be executed and its result captured at
 least once as reported verification evidence.
 
 Skips (not a failure) when:
-- not running on macOS (CredentialAdapter, per Increment 3, is darwin-only).
+- no real CredentialPort implementation exists for the running platform
+  (darwin/win32 only).
 - ATRIA_TEST_OPENAI_API_KEY is not set in the environment — the operator
   supplies a real key out-of-band; this test never embeds one in source.
 """
@@ -22,15 +23,16 @@ import pytest
 
 API_KEY = os.environ.get("ATRIA_TEST_OPENAI_API_KEY")
 
-if sys.platform != "darwin" or not API_KEY:
+if sys.platform not in ("darwin", "win32") or not API_KEY:
     pytest.skip(
-        "requires macOS (CredentialAdapter is darwin-only, per AGENTS.md) and "
-        "ATRIA_TEST_OPENAI_API_KEY (an operator-supplied real OpenAI API key for "
-        "this acceptance-level evidence, not run unattended in CI).",
+        "requires a platform with a real CredentialPort implementation "
+        "(darwin or win32) and ATRIA_TEST_OPENAI_API_KEY (an operator-supplied "
+        "real OpenAI API key for this acceptance-level evidence, not run "
+        "unattended in CI).",
         allow_module_level=True,
     )
 
-from adapters.credentials.adapter import CredentialAdapter  # noqa: E402
+from adapters.credentials.select import real_credential_adapter  # noqa: E402
 from adapters.persistence.adapter import PersistenceAdapter  # noqa: E402
 from adapters.providers.adapter import AIProviderAdapter  # noqa: E402
 from core.interaction.models import InteractionRequest, ProviderConfiguration  # noqa: E402
@@ -43,7 +45,7 @@ CREDENTIAL_REFERENCE = "openai-acceptance-test"
 
 def test_initiate_executes_against_the_real_openai_api_and_persists_the_record(tmp_path):
     service = f"com.atria.credentials.test.{uuid.uuid4().hex[:8]}"
-    credentials = CredentialAdapter(service=service)
+    credentials = real_credential_adapter(service)
     credentials.store(CREDENTIAL_REFERENCE, API_KEY)
     try:
         persistence = PersistenceAdapter(str(tmp_path / "atria.sqlite3"))
