@@ -22,7 +22,19 @@ const preloadOutputPath = path.join(desktopRoot, "out/preload/index.js");
 const electronViteBin = path.join(desktopRoot, "node_modules/.bin/electron-vite");
 
 beforeAll(() => {
-  execFileSync(electronViteBin, ["build"], { cwd: desktopRoot, stdio: "pipe" });
+  // Increment B: npm installs a local bin as a `.cmd` shim on Windows, which
+  // Node cannot execute directly via execFileSync without `shell: true` (a
+  // `.cmd`/`.bat` file is a batch script, not a native executable — Node's
+  // own docs call this out for spawn/execFile). This is the first time this
+  // test has ever run on Windows (the desktop test suite had no Windows CI
+  // job before this increment added one), so the gap was never exposed
+  // until now. `electronViteBin`/"build" are both fixed, non-user-supplied
+  // values, so `shell: true` here carries no injection risk.
+  execFileSync(electronViteBin, ["build"], {
+    cwd: desktopRoot,
+    stdio: "pipe",
+    shell: process.platform === "win32",
+  });
 }, 60_000);
 
 describe("preload build output", () => {
