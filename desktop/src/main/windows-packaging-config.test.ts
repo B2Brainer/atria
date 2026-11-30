@@ -22,10 +22,24 @@ describe("electron-builder Windows target (AC 1)", () => {
     expect(electronBuilderConfig).toMatch(/\nwin:\s*\n\s*target:\s*\n\s*-\s*nsis/);
   });
 
-  it("leaves the existing mac: stanza and its signing/notarization configuration unchanged", () => {
-    expect(electronBuilderConfig).toMatch(/hardenedRuntime:\s*true/);
-    expect(electronBuilderConfig).toMatch(/entitlements:\s*build\/entitlements\.mac\.plist/);
-    expect(electronBuilderConfig).toMatch(/afterSign:\s*scripts\/notarize\.cjs/);
+  it("leaves the existing mac: stanza byte-for-byte unchanged", () => {
+    // A substring presence check (e.g. matching /hardenedRuntime:\s*true/
+    // alone) would still pass if an unrelated mac: key were added, removed,
+    // or reordered elsewhere in the stanza -- assert the whole stanza's exact
+    // text instead, so any change to it (not just the three keys this
+    // increment happens to reference) fails this test.
+    expect(electronBuilderConfig).toContain(
+      "mac:\n" +
+        "  category: public.app-category.productivity\n" +
+        "  target:\n" +
+        "    - dmg\n" +
+        "    - zip\n" +
+        "  hardenedRuntime: true\n" +
+        "  gatekeeperAssess: false\n" +
+        "  entitlements: build/entitlements.mac.plist\n" +
+        "  entitlementsInherit: build/entitlements.mac.plist\n" +
+        "afterSign: scripts/notarize.cjs\n",
+    );
   });
 });
 
@@ -43,6 +57,11 @@ describe("Windows packaging npm scripts (AC 2)", () => {
 
   it("leaves the existing macOS packaging scripts unchanged", () => {
     expect(packageJson.scripts["package:prepare-python"]).toBe("bash scripts/build-python-dist.sh");
-    expect(packageJson.scripts["package:mac"]).toMatch(/electron-builder --mac/);
+    // toBe, not toMatch: a toMatch here would still pass even if the script
+    // gained an unrelated flag or lost its npm-run-build prefix, as long as
+    // "electron-builder --mac" still appeared somewhere in the string.
+    expect(packageJson.scripts["package:mac"]).toBe(
+      "npm run build && npm run package:prepare-python && electron-builder --mac --config electron-builder.yml",
+    );
   });
 });
