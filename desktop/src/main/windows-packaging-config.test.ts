@@ -18,8 +18,11 @@ const electronBuilderConfig = readFileSync(
 const packageJson = JSON.parse(readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf8"));
 
 describe("electron-builder Windows target (AC 1)", () => {
-  it("adds a win: stanza targeting nsis", () => {
-    expect(electronBuilderConfig).toMatch(/\nwin:\s*\n\s*target:\s*\n\s*-\s*nsis/);
+  it("adds a win: stanza targeting exactly nsis", () => {
+    // An exact literal match, not a loose regex: a loose /target:\s*\n\s*-\s*nsis/
+    // would still pass for "- nsis-web" or a target list with extra entries
+    // after nsis.
+    expect(electronBuilderConfig).toContain("win:\n  target:\n    - nsis\n");
   });
 
   it("leaves the existing mac: stanza byte-for-byte unchanged", () => {
@@ -45,14 +48,15 @@ describe("electron-builder Windows target (AC 1)", () => {
 
 describe("Windows packaging npm scripts (AC 2)", () => {
   it("wires build-python-dist.ps1 into a Windows-packaging script", () => {
-    expect(packageJson.scripts["package:prepare-python:win"]).toMatch(
-      /build-python-dist\.ps1/,
+    expect(packageJson.scripts["package:prepare-python:win"]).toBe(
+      "powershell -ExecutionPolicy Bypass -File scripts/build-python-dist.ps1",
     );
   });
 
   it("wires a package:win script invoking electron-builder --win", () => {
-    expect(packageJson.scripts["package:win"]).toMatch(/package:prepare-python:win/);
-    expect(packageJson.scripts["package:win"]).toMatch(/electron-builder --win/);
+    expect(packageJson.scripts["package:win"]).toBe(
+      "npm run build && npm run package:prepare-python:win && electron-builder --win --config electron-builder.yml",
+    );
   });
 
   it("leaves the existing macOS packaging scripts unchanged", () => {
