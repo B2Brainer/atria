@@ -24,9 +24,9 @@ class UnsupportedPlatformError(RuntimeError):
 
 def real_credential_adapter(namespace: str) -> CredentialPort:
     if sys.platform == "darwin":
-        from adapters.credentials.adapter import CredentialAdapter
+        from adapters.credentials.macos_adapter import MacOSCredentialAdapter
 
-        return CredentialAdapter(service=namespace)
+        return MacOSCredentialAdapter(service=namespace)
     if sys.platform == "win32":
         from adapters.credentials.windows_adapter import WindowsCredentialAdapter
 

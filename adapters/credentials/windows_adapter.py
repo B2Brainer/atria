@@ -2,7 +2,7 @@
 
 Uses ``pywin32``'s ``win32cred`` module, a thin, in-process wrapper over the
 Win32 ``Advapi32`` ``Cred*`` API (``CredWrite``/``CredRead``/``CredDelete``) —
-never shells out to a subprocess, mirroring the macOS ``CredentialAdapter``'s
+never shells out to a subprocess, mirroring the macOS ``MacOSCredentialAdapter``'s
 choice of direct, in-process framework bindings over a cross-platform
 abstraction such as ``keyring``.
 

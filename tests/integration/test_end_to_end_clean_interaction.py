@@ -2,7 +2,7 @@
 
 This is this increment's acceptance-level evidence, executed against the real
 OpenAI API with a real, operator-supplied API key, retrieved through a real
-CredentialAdapter and persisted through a real PersistenceAdapter — per
+platform CredentialPort adapter and persisted through a real PersistenceAdapter — per
 Increment 4's Verification section, it is not required to run unattended in
 CI (it depends on a live, costed, rate-limited external service and a
 provisioned credential), but must be executed and its result captured at

@@ -1,4 +1,4 @@
-"""CredentialAdapter — implements CredentialPort against the macOS Keychain.
+"""MacOSCredentialAdapter — implements CredentialPort against the macOS Keychain.
 
 Uses ``pyobjc-framework-Security`` direct bindings to the Security framework's
 ``SecItem*`` API (in-process; never shells out to a subprocess, unlike a
@@ -17,7 +17,7 @@ verification, not adapter-source inspection alone).
 the Keychain item's account (``kSecAttrAccount``); the service
 (``kSecAttrService``) is fixed per adapter instance, defaulting to
 ``DEFAULT_SERVICE`` for production use. Tests must construct a
-``CredentialAdapter`` with a distinct, test-scoped ``service`` so test runs
+``MacOSCredentialAdapter`` with a distinct, test-scoped ``service`` so test runs
 never read, write, or delete a production credential entry.
 """
 
@@ -47,7 +47,7 @@ class KeychainItemNotFoundError(_CredentialNotFoundError):
     """Raised when no Keychain item exists for the requested reference."""
 
 
-class CredentialAdapter(CredentialPort):
+class MacOSCredentialAdapter(CredentialPort):
     def __init__(self, service: str = DEFAULT_SERVICE) -> None:
         self._service = service
 
