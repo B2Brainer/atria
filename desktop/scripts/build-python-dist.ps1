@@ -90,7 +90,16 @@ if ($LASTEXITCODE -ne 0) {
 # version-qualified directory and keep only its contents directly under
 # python-dist\, so nothing under this directory depends on a path baked in at
 # this build step.
+#
+# Explicitly exclude reparse points (the unqualified link itself) from the
+# candidates: `-Filter "cpython-*"` matches both the real versioned directory
+# and that unqualified link if it is also directory-shaped, and nothing
+# guarantees Get-ChildItem returns the real directory first -- picking the
+# link here would mean the Remove-Item -Recurse -Force below operates through
+# a reparse point instead of the real, self-contained directory this script
+# must own and relocate.
 $RuntimeDir = Get-ChildItem -Path $PythonDistDir -Directory -Filter "cpython-*" -ErrorAction SilentlyContinue |
+    Where-Object { -not ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) } |
     Select-Object -First 1
 if ($null -eq $RuntimeDir) {
     Write-Error -ErrorAction Continue "error: could not locate the installed CPython runtime directory"
