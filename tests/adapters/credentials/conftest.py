@@ -2,7 +2,7 @@ import uuid
 
 import pytest
 from adapters.credentials.fake import FakeCredentialAdapter
-from adapters.credentials.select import real_credential_adapter
+from adapters.credentials.select import UnsupportedPlatformError, real_credential_adapter
 from core.ports.credentials import CredentialNotFoundError
 
 TEST_SERVICE_PREFIX = "com.atria.credentials.test"
@@ -20,7 +20,7 @@ def adapter(service):
     # run against the in-memory fake instead of being skipped outright.
     try:
         return real_credential_adapter(service)
-    except RuntimeError:
+    except UnsupportedPlatformError:
         return FakeCredentialAdapter()
 
 

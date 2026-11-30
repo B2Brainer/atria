@@ -83,14 +83,24 @@ def test_no_subprocess_spawned_during_store_get_delete(adapter, cleanup):
         patch("os.execvpe", side_effect=AssertionError("os.execvpe invoked")),
         patch("os.system", side_effect=AssertionError("os.system invoked")),
         patch("os.popen", side_effect=AssertionError("os.popen invoked")),
-        # os.spawn*/os.execl*/os.execlp/os.execle are pure-Python wrappers over
-        # os.fork()+os.exec*() (CPython's os.py _spawnvef); patching os.fork
-        # here closes the entire os.spawn* family in one patch, and
-        # os.execv/execve/execvp above already cover os.execl/execle/execlp
-        # transitively. On a platform without os.fork (e.g. Windows), the
-        # patch target simply doesn't exist, so it is applied conditionally.
+        # os.spawnv/os.spawnve are the primitive overloads every other
+        # os.spawn*() variant (spawnl, spawnle, spawnlp, spawnvp, spawnvpe)
+        # dispatches to, on BOTH posix (fork+exec-backed) and Windows
+        # (CreateProcess-backed via the nt module) — patching these two
+        # directly closes the entire os.spawn* family on every platform,
+        # unlike patching os.fork alone (posix-only; never existed on
+        # Windows, where the spawn family is implemented natively, not via
+        # fork+exec).
+        patch("os.spawnv", side_effect=AssertionError("os.spawnv invoked")),
+        patch("os.spawnve", side_effect=AssertionError("os.spawnve invoked")),
+        # os.fork itself (posix only) and os.startfile (win32 only, a direct
+        # ShellExecute-style launch with no fork/exec/spawn equivalent) are
+        # each applied only where they exist.
         patch("os.fork", side_effect=AssertionError("os.fork invoked"))
         if hasattr(os, "fork")
+        else _noop_context(),
+        patch("os.startfile", side_effect=AssertionError("os.startfile invoked"))
+        if hasattr(os, "startfile")
         else _noop_context(),
     ):
         adapter.store("ref-no-subprocess", "secret")

@@ -95,9 +95,19 @@ class WindowsCredentialAdapter(CredentialPort):
         # is pywin32's own, undocumented-in-signature behavior, not a Win32
         # API guarantee this adapter controls.
         blob = credential["CredentialBlob"]
-        if isinstance(blob, bytes):
+        if not isinstance(blob, bytes):
+            return blob
+        try:
             return blob.decode("utf-16-le")
-        return blob
+        except UnicodeDecodeError as exc:
+            # A credential this adapter did not itself write (or external
+            # Credential Manager corruption) must surface as the same
+            # storage-failure contract as any other read failure, not an
+            # unrelated, undocumented UnicodeDecodeError escaping the port.
+            raise CredentialAccessError(
+                f"Credential Manager entry for reference {reference!r} is not a valid "
+                "UTF-16LE-encoded secret"
+            ) from exc
 
     def _remove_credential(self, reference: str) -> None:
         target_name = self._target_name(reference)

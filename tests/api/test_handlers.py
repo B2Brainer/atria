@@ -51,11 +51,27 @@ def test_composition_default_construction_selects_the_real_platform_credential_a
     # `Composition()`'s actual default (no-override) constructor path — the
     # one real production code takes — so that path keeps executable
     # regression coverage rather than only AC1's static inspection.
+    #
+    # Two invariants this must never violate (caught in review, both real):
+    # (1) the platform check MUST happen before constructing Composition() —
+    #     real_credential_adapter() raises RuntimeError outright on a
+    #     platform with no real adapter (e.g. Linux CI), which would error
+    #     this test rather than skip it;
+    #     (2) a real adapter constructed here MUST use a test-scoped
+    #     namespace, never the production default — otherwise its cleanup
+    #     could delete a developer's real, already-stored credentials.
     import sys
+    import uuid
+
+    if sys.platform not in ("darwin", "win32"):
+        pytest.skip("no real CredentialPort implementation for this platform")
 
     from api.composition import Composition
 
     monkeypatch.setenv("ATRIA_DB_PATH", str(tmp_path / "atria.sqlite3"))
+    monkeypatch.setenv(
+        "ATRIA_KEYCHAIN_SERVICE", f"com.atria.credentials.test.{uuid.uuid4().hex[:8]}"
+    )
     monkeypatch.delenv("ATRIA_CREDENTIALS_BACKEND", raising=False)
 
     composition = Composition()
@@ -64,12 +80,10 @@ def test_composition_default_construction_selects_the_real_platform_credential_a
             from adapters.credentials.adapter import CredentialAdapter
 
             assert isinstance(composition.credentials, CredentialAdapter)
-        elif sys.platform == "win32":
+        else:
             from adapters.credentials.windows_adapter import WindowsCredentialAdapter
 
             assert isinstance(composition.credentials, WindowsCredentialAdapter)
-        else:
-            pytest.skip("no real CredentialPort implementation for this platform")
     finally:
         for provider_id in composition.providers:
             try:
