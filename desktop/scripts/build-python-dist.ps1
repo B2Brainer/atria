@@ -34,32 +34,89 @@ function Test-IsReparsePoint([string]$LiteralPath) {
     return [bool]($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
 }
 
-# Resolve a directory to where it actually lives, following any reparse
-# point in its OWN path component (not its ancestors) to its recorded
-# target, repeatedly -- mirroring build-python-dist.sh's own symlink-chain
-# walk, which `Resolve-Path` does not do here. A loop guard prevents an
-# infinite cycle from a maliciously or accidentally circular reparse chain.
+# Follow ONE reparse point to its recorded target, returning the resolved
+# path. `$item.Target` is not guaranteed present on every FileSystemInfo
+# PowerShell 5.1 returns (StrictMode throws on a genuinely absent property,
+# not merely a null one) -- check for the property's existence first rather
+# than assume it, and treat its absence as an unresolvable reparse point
+# (refuse) rather than letting StrictMode abort the whole script.
+function Resolve-OneReparsePoint([string]$LiteralPath) {
+    $item = Get-Item -LiteralPath $LiteralPath -Force
+    $targetProperty = $item.PSObject.Properties["Target"]
+    $target = $null
+    if ($null -ne $targetProperty) {
+        $target = $targetProperty.Value | Select-Object -First 1
+    }
+    if ([string]::IsNullOrEmpty($target)) {
+        Write-Error -ErrorAction Continue "error: $LiteralPath is a reparse point with no resolvable Target property -- refusing to guess"
+        exit 1
+    }
+    if (-not [System.IO.Path]::IsPathRooted($target)) {
+        $target = Join-Path (Split-Path -Parent $LiteralPath) $target
+    }
+    return $target
+}
+
+# Resolve a path to where it actually lives on disk, component by component
+# from the root down -- mirroring POSIX `cd -P`/`pwd -P` (which
+# build-python-dist.sh relies on), which follows a reparse point/symlink at
+# EVERY path component, not just the final (leaf) one. `Resolve-Path` alone
+# does not do this at all on Windows; resolving only the leaf component (an
+# earlier version of this function) still leaves an ancestor directory
+# junction/symlink unresolved and able to redirect every path built under it.
+# A loop guard prevents an infinite cycle from a circular reparse chain.
 function Resolve-RealDirectory([string]$LiteralPath) {
-    $current = (Resolve-Path -LiteralPath $LiteralPath).Path
-    $visited = @{}
-    while (Test-IsReparsePoint $current) {
-        if ($visited.ContainsKey($current)) {
-            Write-Error -ErrorAction Continue "error: symlink/junction loop detected resolving $LiteralPath at $current"
-            exit 1
+    $absolute = (Resolve-Path -LiteralPath $LiteralPath).Path
+    $root = [System.IO.Path]::GetPathRoot($absolute)
+    $parts = $absolute.Substring($root.Length).Split(
+        [System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar
+    ) | Where-Object { $_ -ne "" }
+
+    $current = $root.TrimEnd('\', '/')
+    foreach ($part in $parts) {
+        $current = Join-Path $current $part
+        $visited = @{}
+        while (Test-IsReparsePoint $current) {
+            if ($visited.ContainsKey($current)) {
+                Write-Error -ErrorAction Continue "error: symlink/junction loop detected resolving $LiteralPath at $current"
+                exit 1
+            }
+            $visited[$current] = $true
+            $current = Resolve-OneReparsePoint $current
         }
-        $visited[$current] = $true
-        $item = Get-Item -LiteralPath $current -Force
-        $target = $item.Target | Select-Object -First 1
-        if ([string]::IsNullOrEmpty($target)) {
-            Write-Error -ErrorAction Continue "error: $current is a reparse point with no resolvable target"
-            exit 1
-        }
-        if (-not [System.IO.Path]::IsPathRooted($target)) {
-            $target = Join-Path (Split-Path -Parent $current) $target
-        }
-        $current = $target
     }
     return $current
+}
+
+# Recursively remove a directory without ever following a reparse point
+# into its target's contents: `Remove-Item -Recurse -Force` on PowerShell
+# 5.1 can delete THROUGH a directory reparse point encountered anywhere in
+# the tree (not only when the top-level argument is itself one), so every
+# reparse-point descendant, at any depth, is removed non-recursively (the
+# link itself, never its target) -- walking the real tree by hand instead of
+# handing the whole subtree to -Recurse.
+function Remove-DirectorySafely([string]$LiteralPath) {
+    if (-not (Test-Path -LiteralPath $LiteralPath)) {
+        if (Test-IsReparsePoint $LiteralPath) {
+            # Dangling reparse point: Test-Path reports it absent (its
+            # target doesn't exist) even though the reparse point entry
+            # itself is real and must still be removed.
+            Remove-Item -LiteralPath $LiteralPath -Force
+        }
+        return
+    }
+    if (Test-IsReparsePoint $LiteralPath) {
+        Remove-Item -LiteralPath $LiteralPath -Force
+        return
+    }
+    Get-ChildItem -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.PSIsContainer) {
+            Remove-DirectorySafely $_.FullName
+        } else {
+            Remove-Item -LiteralPath $_.FullName -Force
+        }
+    }
+    Remove-Item -LiteralPath $LiteralPath -Force
 }
 
 # $PSCommandPath is already the invoked file's full path, but if it (or any
@@ -81,7 +138,9 @@ $PythonVersion = "3.13"
 # while each leaf still looks like an ordinary directory. Check every
 # existing ancestor from the repo root down to (and including)
 # $ResourcesDir, BEFORE anything -- including directory creation -- touches
-# the filesystem.
+# the filesystem. (`$RepoRoot`/`$ScriptDir` are themselves already fully
+# resolved real paths via Resolve-RealDirectory above, so this is on top of,
+# not instead of, that full-chain resolution.)
 $AncestorsToCheck = @(
     (Join-Path $RepoRoot "desktop"),
     $ResourcesDir
@@ -103,19 +162,20 @@ if (Test-IsReparsePoint $ResourcesDir) {
     exit 1
 }
 
-# Leaf check: `Remove-Item -Recurse -Force` on PowerShell 5.1 can delete
-# THROUGH a directory reparse point into its target's own contents, rather
-# than just removing the link -- so python-dist/backend being reparse points
-# themselves (not just an ancestor of $ResourcesDir) is its own escape
-# surface, checked immediately before either is ever removed.
+# Leaf check: a reparse point here would itself be an escape surface
+# independent of the ancestor checks above (python-dist/backend being
+# reparse points, not just something under them). Remove-DirectorySafely
+# below is already fully reparse-point-safe at every depth, but this check
+# still refuses outright rather than silently unlinking something the
+# caller did not expect to be a link.
 foreach ($leaf in @($PythonDistDir, $BackendDir)) {
     if (Test-IsReparsePoint $leaf) {
         Write-Error -ErrorAction Continue "error: $leaf is a symlink/junction -- refusing to recursively delete through it"
         exit 1
     }
 }
-Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $PythonDistDir
-Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $BackendDir
+Remove-DirectorySafely $PythonDistDir
+Remove-DirectorySafely $BackendDir
 
 Write-Host "==> Installing standalone CPython $PythonVersion into $PythonDistDir"
 uv python install $PythonVersion --install-dir $PythonDistDir
@@ -146,25 +206,24 @@ if ($null -eq $RuntimeDir) {
     exit 1
 }
 $TmpRuntime = Join-Path $ResourcesDir ".python-dist-runtime-tmp"
-Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TmpRuntime
+# $TmpRuntime is a path this script names, not yet created at this point in
+# a normal run -- but a prior interrupted run, or an adversarial pre-existing
+# file at that exact name, could have left a reparse point there, which
+# Remove-DirectorySafely/Move-Item must not blindly follow or overwrite
+# through.
+if (Test-IsReparsePoint $TmpRuntime) {
+    Write-Error -ErrorAction Continue "error: $TmpRuntime is a symlink/junction -- refusing to touch it"
+    exit 1
+}
+Remove-DirectorySafely $TmpRuntime
 Move-Item -Path $RuntimeDir.FullName -Destination $TmpRuntime
 
 # The real runtime directory is already moved out above; what remains under
 # $PythonDistDir is, at most, uv's own unqualified copy/link plus incidental
-# install metadata -- but `Remove-Item -Recurse -Force` on a directory whose
-# CHILD is itself a reparse point can still delete through that child into
-# its target's contents on PowerShell 5.1. Remove each reparse-point child
-# with a non-recursive delete (removing the link itself, never its target)
-# before recursively removing everything else, so no deletion here ever
-# follows a reparse point.
-Get-ChildItem -LiteralPath $PythonDistDir -Force -ErrorAction SilentlyContinue | ForEach-Object {
-    if ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-        Remove-Item -LiteralPath $_.FullName -Force
-    } else {
-        Remove-Item -LiteralPath $_.FullName -Recurse -Force
-    }
-}
-Remove-Item -LiteralPath $PythonDistDir -Force
+# install metadata. Remove-DirectorySafely (not `Remove-Item -Recurse
+# -Force`) never follows a reparse point encountered at any depth into its
+# target's contents.
+Remove-DirectorySafely $PythonDistDir
 Move-Item -Path $TmpRuntime -Destination $PythonDistDir
 
 $PythonExe = Join-Path $PythonDistDir "python.exe"
