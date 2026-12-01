@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
 function extractText(node: ReactNode): string {
@@ -10,15 +10,30 @@ function extractText(node: ReactNode): string {
   return "";
 }
 
-export function CodeBlock({ children, ...rest }: ComponentProps<"pre">) {
+// react-markdown passes a `node` (hast) prop to custom component renderers
+// that is not a valid DOM attribute — destructured out so it is never
+// spread onto the <pre> element.
+type Props = ComponentProps<"pre"> & { node?: unknown };
+
+export function CodeBlock({ children, node, ...rest }: Props) {
+  void node;
   const [copied, setCopied] = useState(false);
   const codeText = extractText(children);
+  const resetTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => clearTimeout(resetTimeout.current ?? undefined), []);
 
   const handleCopy = () => {
-    void navigator.clipboard.writeText(codeText).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    navigator.clipboard
+      .writeText(codeText)
+      .then(() => {
+        setCopied(true);
+        resetTimeout.current = setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => {
+        // Clipboard access can be denied/unavailable; the button simply
+        // stays in its "Copy" state so the user can retry.
+      });
   };
 
   return (
