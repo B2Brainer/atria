@@ -95,6 +95,77 @@ def test_successive_initiate_calls_assign_increasing_sequence_within_the_cycle()
     assert second.sequence == 2
 
 
+def test_first_interaction_in_a_cycle_carries_no_inherited_history():
+    provider = FakeAIProviderPort(InteractionResult(output="ok", status="success"))
+    credentials = FakeCredentialPort()
+    records = InteractionRecordManagement(FakePersistencePort())
+    interaction = InteractionManagement(uuid4(), provider, credentials, records, _PROVIDERS)
+
+    interaction.initiate(_request())
+
+    assert provider.received_requests[0].history == []
+
+
+def test_second_interaction_in_the_same_cycle_inherits_the_first_ones_context():
+    provider = FakeAIProviderPort(InteractionResult(output="first answer", status="success"))
+    credentials = FakeCredentialPort()
+    records = InteractionRecordManagement(FakePersistencePort())
+    interaction = InteractionManagement(uuid4(), provider, credentials, records, _PROVIDERS)
+
+    interaction.initiate(
+        InteractionRequest(input="first", provider_id="anthropic", model_id="claude")
+    )
+    interaction.initiate(
+        InteractionRequest(input="second", provider_id="anthropic", model_id="claude")
+    )
+
+    second_request = provider.received_requests[1]
+    assert len(second_request.history) == 1
+    assert second_request.history[0].input == "first"
+    assert second_request.history[0].output == "first answer"
+
+
+def test_returned_and_persisted_records_document_each_ones_own_supplied_history():
+    # AC4: record completeness must be asserted on the InteractionRecord
+    # itself (what get()/list_by_cycle() return), not only on what the
+    # provider happened to receive.
+    provider = FakeAIProviderPort(InteractionResult(output="first answer", status="success"))
+    credentials = FakeCredentialPort()
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    interaction = InteractionManagement(cycle_id, provider, credentials, records, _PROVIDERS)
+
+    first = interaction.initiate(
+        InteractionRequest(input="first", provider_id="anthropic", model_id="claude")
+    )
+    second = interaction.initiate(
+        InteractionRequest(input="second", provider_id="anthropic", model_id="claude")
+    )
+
+    cycle_records = records.list_by_cycle(cycle_id)
+    assert cycle_records[0].request.history == []
+    assert cycle_records[1].request.history[0].input == "first"
+    assert cycle_records[1].request.history[0].output == "first answer"
+
+    assert records.get(first.id).request.history == []
+    assert records.get(second.id).request.history[0].input == "first"
+
+
+def test_interactions_in_a_different_cycle_never_inherit_another_cycles_context():
+    provider = FakeAIProviderPort(InteractionResult(output="ok", status="success"))
+    credentials = FakeCredentialPort()
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    first_cycle = InteractionManagement(uuid4(), provider, credentials, records, _PROVIDERS)
+    second_cycle = InteractionManagement(uuid4(), provider, credentials, records, _PROVIDERS)
+
+    first_cycle.initiate(_request())
+    second_cycle.initiate(_request())
+
+    assert provider.received_requests[1].history == []
+
+
 def test_initiate_raises_before_invoking_the_provider_when_provider_id_is_unconfigured():
     call_log: list[str] = []
     provider = FakeAIProviderPort(InteractionResult(output="ok", status="success"), call_log)

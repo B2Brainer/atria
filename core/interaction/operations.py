@@ -13,7 +13,12 @@ same cycle, each isolated from residual state carried by the previous ones.
 from collections.abc import Mapping
 from uuid import UUID
 
-from core.interaction.models import InteractionRequest, InteractionResult, ProviderConfiguration
+from core.interaction.models import (
+    InteractionRequest,
+    InteractionResult,
+    InteractionTurn,
+    ProviderConfiguration,
+)
 from core.ports.credentials import CredentialPort
 from core.ports.provider import AIProviderPort
 from core.records.models import InteractionRecord
@@ -42,7 +47,20 @@ class InteractionManagement:
         return self._assemble_record(clean_request, result)
 
     def _prepare_clean_interaction(self, request: InteractionRequest) -> InteractionRequest:
-        return request.model_copy(deep=True)
+        # The cycle's first interaction stays Clean (no inherited context);
+        # every subsequent one in the same cycle inherits that cycle's prior
+        # interactions, never another cycle's — list_by_cycle() is already
+        # scoped to self._cycle_id, so isolation is a direct consequence of
+        # that existing query, not a separate mechanism (Increment E).
+        preceding = self._records.list_by_cycle(self._cycle_id)
+        history = [
+            InteractionTurn(input=record.request.input, output=record.result.output)
+            for record in preceding
+            # A record with no result yet has no output to form a turn from;
+            # it contributes nothing omitted that actually existed.
+            if record.result is not None
+        ]
+        return request.model_copy(deep=True, update={"history": history})
 
     def _select_provider(self, request: InteractionRequest) -> None:
         # Fail-fast ahead of AIProviderPort.execute(): resolve the configured

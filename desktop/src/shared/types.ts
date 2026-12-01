@@ -16,11 +16,17 @@ export interface InteractionResult {
   metrics: ExecutionMetrics | null;
 }
 
+export interface InteractionTurn {
+  input: string;
+  output: string;
+}
+
 export interface InteractionRequest {
   input: string;
   provider_id: string;
   model_id: string;
   parameters: Record<string, unknown>;
+  history: InteractionTurn[];
 }
 
 export interface InteractionRecord {

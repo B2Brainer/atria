@@ -59,7 +59,7 @@ export default function App() {
       try {
         setError(null);
         await atria.initiate(
-          { input, provider_id: providerId, model_id: modelId, parameters: {} },
+          { input, provider_id: providerId, model_id: modelId, parameters: {}, history: [] },
           activeCycleId,
         );
         await refreshRecords(activeCycleId);
