@@ -31,7 +31,7 @@ productName: Atria
 # does not set -- artifact upload is handled explicitly via
 # softprops/action-gh-release instead) -- disabled outright since this
 # project never wants electron-builder's own implicit publish step.
-publish: never
+publish: null
 directories:
   output: dist
   buildResources: build
