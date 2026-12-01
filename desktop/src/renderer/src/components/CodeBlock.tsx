@@ -28,6 +28,7 @@ export function CodeBlock({ children, node, ...rest }: Props) {
       .writeText(codeText)
       .then(() => {
         setCopied(true);
+        clearTimeout(resetTimeout.current ?? undefined);
         resetTimeout.current = setTimeout(() => setCopied(false), 1500);
       })
       .catch(() => {
