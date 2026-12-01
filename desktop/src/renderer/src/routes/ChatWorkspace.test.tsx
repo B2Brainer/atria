@@ -20,7 +20,7 @@ function recordAt(cycleId: string, isoDate: string) {
     id: `rec-${cycleId}`,
     cycle_id: cycleId,
     sequence: 1,
-    request: { input: `message for ${cycleId}`, provider_id: "openai", model_id: "gpt-4o-mini", parameters: {} },
+    request: { input: `message for ${cycleId}`, provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
     result: null,
     created_at: isoDate,
   };
@@ -37,7 +37,7 @@ describe("ChatWorkspace", () => {
             id: "rec-1",
             cycle_id: "cycle-1",
             sequence: 1,
-            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {} },
+            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
             result: {
               output: "hello back",
               status: "success",
@@ -69,7 +69,7 @@ describe("ChatWorkspace", () => {
             id: "rec-1",
             cycle_id: "cycle-1",
             sequence: 1,
-            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {} },
+            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
             result: { output: "hello back", status: "success", metrics: null },
             created_at: new Date().toISOString(),
           },

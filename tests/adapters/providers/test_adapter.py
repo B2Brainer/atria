@@ -381,6 +381,33 @@ def test_execute_ignores_a_parameters_entry_that_tries_to_override_model_or_mess
     assert sent_body["messages"] == [{"role": "user", "content": "hello"}]
 
 
+def test_execute_assembles_messages_from_history_followed_by_the_current_input():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["request"] = request
+        return httpx.Response(200, json=_success_payload())
+
+    adapter = AIProviderAdapter(
+        _configurations(), _FakeCredentialPort({"openai-key": "sk-secret"}), client=_client(handler)
+    )
+    request = InteractionRequest(
+        input="second",
+        provider_id="openai",
+        model_id="gpt-4o-mini",
+        history=[{"input": "first", "output": "first answer"}],
+    )
+
+    adapter.execute(request)
+
+    sent_body = json.loads(captured["request"].content)
+    assert sent_body["messages"] == [
+        {"role": "user", "content": "first"},
+        {"role": "assistant", "content": "first answer"},
+        {"role": "user", "content": "second"},
+    ]
+
+
 def test_execute_raises_when_the_response_content_is_not_a_string():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=_success_payload(choices=[{"message": {"content": None}}]))

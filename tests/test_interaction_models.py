@@ -27,6 +27,27 @@ def test_interaction_request_missing_required_field_fails_validation():
         InteractionRequest(provider_id="anthropic", model_id="claude")
 
 
+def test_interaction_request_history_defaults_empty():
+    request = InteractionRequest(input="hello", provider_id="anthropic", model_id="claude")
+    assert request.history == []
+
+
+def test_interaction_request_without_a_history_key_deserializes_with_empty_history():
+    # A record persisted before Increment E has no "history" key in its stored
+    # JSON payload at all — the field did not exist at write time. It must
+    # still deserialize, with history empty/absent, which is historically
+    # accurate (that interaction really was sent with no inherited context),
+    # not a retrofitted or falsely-represented claim (Increment E AC7).
+    pre_increment_payload = {
+        "input": "hello",
+        "provider_id": "anthropic",
+        "model_id": "claude",
+        "parameters": {},
+    }
+    request = InteractionRequest.model_validate(pre_increment_payload)
+    assert request.history == []
+
+
 def test_execution_metrics_fields():
     metrics = ExecutionMetrics(
         input_tokens=10, output_tokens=20, duration=1.5, cost=Decimal("0.003")

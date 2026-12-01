@@ -113,12 +113,23 @@ class AIProviderAdapter(AIProviderPort):
 
         secret = self._credentials.get(configuration.credential_reference)
 
+        # One prior-interaction pair per request.history entry (in sequence
+        # order, since InteractionRecordManagement.list_by_cycle() already
+        # returns records sequence-ordered), followed by exactly one message
+        # for the current input. For a Clean Interaction (history empty) this
+        # is unchanged from the prior always-single-message body (Increment E).
+        messages: list[dict] = []
+        for turn in request.history:
+            messages.append({"role": "user", "content": turn.input})
+            messages.append({"role": "assistant", "content": turn.output})
+        messages.append({"role": "user", "content": request.input})
+
         # request.parameters is spread FIRST: model/messages are the adapter's
         # own, and must not be overridable by caller-supplied parameters.
         body = {
             **request.parameters,
             "model": request.model_id,
-            "messages": [{"role": "user", "content": request.input}],
+            "messages": messages,
         }
         headers = {"Authorization": f"Bearer {secret}"}
 

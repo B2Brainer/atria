@@ -141,6 +141,126 @@ def test_durability_across_adapter_recreation(db_path):
     assert second.get(record.id) == record
 
 
+def test_pre_increment_row_with_no_history_key_deserializes_through_the_real_adapter(db_path):
+    # AC7: a record persisted before Increment E has no "history" key in its
+    # stored JSON payload at all — simulate that by inserting the row's raw
+    # JSON directly (bypassing InteractionRequest, which would add the key),
+    # then read it back through the real adapter's deserialization path, not
+    # a direct Pydantic model_validate() shortcut.
+    import json
+    from uuid import uuid4 as _uuid4
+
+    from adapters.persistence.models import InteractionRecordRow
+    from sqlalchemy.orm import Session
+
+    adapter = PersistenceAdapter(db_path)
+    record_id = _uuid4()
+    cycle_id = _uuid4()
+    pre_increment_payload = {
+        "id": str(record_id),
+        "cycle_id": str(cycle_id),
+        "sequence": 1,
+        "request": {
+            "input": "hello",
+            "provider_id": "anthropic",
+            "model_id": "claude",
+            "parameters": {},
+        },
+        "result": None,
+        "created_at": "2026-01-01T00:00:00+00:00",
+    }
+    with Session(adapter._engine) as session:
+        session.add(
+            InteractionRecordRow(
+                id=str(record_id),
+                cycle_id=str(cycle_id),
+                sequence=1,
+                payload=json.dumps(pre_increment_payload),
+            )
+        )
+        session.commit()
+
+    retrieved = adapter.get(record_id)
+
+    assert retrieved.request.history == []
+
+
+def test_nonempty_history_survives_a_real_save_and_get_round_trip(adapter):
+    # Review finding r1-2/r1-3/r1-5: prove request.history, when nonempty,
+    # round-trips through the real PersistenceAdapter's save()/get() (which
+    # serialize/deserialize via record.model_dump_json()/model_validate_json()
+    # over the full InteractionRecord tree), not just through
+    # FakePersistencePort.
+    from core.interaction.models import InteractionTurn
+
+    request = InteractionRequest(
+        input="second",
+        provider_id="openai",
+        model_id="gpt-x",
+        history=[InteractionTurn(input="first", output="first answer")],
+    )
+    record = InteractionRecord(cycle_id=uuid4(), sequence=2, request=request, result=_result())
+    adapter.save(record)
+
+    retrieved = adapter.get(record.id)
+
+    assert retrieved.request.history == [InteractionTurn(input="first", output="first answer")]
+
+
+def test_cycle_continues_with_inherited_context_after_simulated_application_restart(db_path):
+    # Increment E AC5/AC6: a cycle of several interactions, persisted via the
+    # real SQLite adapter, is retrieved in correct sequence order, and an
+    # interaction initiated after a simulated restart (a fresh adapter/manager
+    # instance over the same database file) still inherits that cycle's
+    # pre-restart history.
+    from core.interaction.models import ProviderConfiguration
+    from core.interaction.operations import InteractionManagement
+    from core.records.operations import InteractionRecordManagement
+    from tests.fakes import FakeAIProviderPort, FakeCredentialPort
+
+    cycle_id = uuid4()
+    providers = {
+        "anthropic": ProviderConfiguration(
+            provider_id="anthropic",
+            endpoint="https://example.invalid/v1/complete",
+            credential_reference="anthropic",
+        )
+    }
+
+    first_adapter = PersistenceAdapter(db_path)
+    first_records = InteractionRecordManagement(first_adapter)
+    first_provider = FakeAIProviderPort(InteractionResult(output="first answer", status="success"))
+    first_session = InteractionManagement(
+        cycle_id, first_provider, FakeCredentialPort(), first_records, providers
+    )
+    first_session.initiate(
+        InteractionRequest(input="first", provider_id="anthropic", model_id="claude")
+    )
+    del first_adapter, first_records, first_session
+
+    # Simulated restart: a brand-new adapter/manager instance over the same file.
+    second_adapter = PersistenceAdapter(db_path)
+    second_records = InteractionRecordManagement(second_adapter)
+    second_provider = FakeAIProviderPort(
+        InteractionResult(output="second answer", status="success")
+    )
+    second_session = InteractionManagement(
+        cycle_id, second_provider, FakeCredentialPort(), second_records, providers
+    )
+
+    second_session.initiate(
+        InteractionRequest(input="second", provider_id="anthropic", model_id="claude")
+    )
+
+    assert len(second_provider.received_requests[0].history) == 1
+    assert second_provider.received_requests[0].history[0].input == "first"
+    assert second_provider.received_requests[0].history[0].output == "first answer"
+
+    retrieved = second_records.list_by_cycle(cycle_id)
+    assert [record.sequence for record in retrieved] == [1, 2]
+    assert [record.request.input for record in retrieved] == ["first", "second"]
+
+
 def test_decimal_cost_round_trips_without_precision_loss(adapter):
     cost = Decimal("12.345")
     record = InteractionRecord(
