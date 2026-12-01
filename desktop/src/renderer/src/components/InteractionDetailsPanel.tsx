@@ -1,3 +1,4 @@
+import MessageContent from "./MessageContent";
 import type { InteractionRecord } from "../../../shared/types";
 
 interface Props {
@@ -35,13 +36,13 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
 
       <section>
         <h3>Input</h3>
-        <div>{record.request.input}</div>
+        <MessageContent content={record.request.input} />
       </section>
 
       {record.result && (
         <section>
           <h3>Output</h3>
-          <div>{record.result.output}</div>
+          <MessageContent content={record.result.output} />
         </section>
       )}
 
