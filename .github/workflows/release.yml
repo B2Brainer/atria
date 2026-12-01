@@ -11,7 +11,7 @@ permissions:
 jobs:
   package-mac:
     name: Package macOS (Node 24 LTS)
-    runs-on: macos-14
+    runs-on: macos-latest
     defaults:
       run:
         working-directory: desktop
@@ -73,7 +73,27 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run package:mac
+          # Mirrors ci.yml's desktop-package-smoke: forces the unsigned
+          # fallback path rather than keychain auto-discovery, which is
+          # irrelevant once CSC_LINK is genuinely unset below but kept for
+          # parity/safety.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          # A missing GitHub Actions secret resolves to an EMPTY STRING env
+          # var, not an absent one -- electron-builder treats CSC_LINK=""
+          # differently from CSC_LINK unset: it resolves the empty string as
+          # a relative path via path.resolve(''), which Node treats as the
+          # current working directory, then fails with "<cwd> not a file"
+          # instead of falling back to unsigned. Surfaced by the first real
+          # tag-triggered run of this job (none of these five secrets exist
+          # yet). Converting an empty value to truly-unset here is what
+          # actually restores the intended unsigned fallback.
+          [ -z "$CSC_LINK" ] && unset CSC_LINK
+          [ -z "$CSC_KEY_PASSWORD" ] && unset CSC_KEY_PASSWORD
+          [ -z "$APPLE_ID" ] && unset APPLE_ID
+          [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] && unset APPLE_APP_SPECIFIC_PASSWORD
+          [ -z "$APPLE_TEAM_ID" ] && unset APPLE_TEAM_ID
+          npm run package:mac
 
       - name: Label unsigned/unnotarized artifacts as development builds
         if: ${{ steps.creds.outputs.fully_signed != 'true' }}
@@ -84,7 +104,7 @@ jobs:
             mv "$f" "${f%.*}-unsigned.${f##*.}"
           done
 
-      - uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7785e276c # v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           draft: ${{ steps.creds.outputs.fully_signed != 'true' }}
           files: |

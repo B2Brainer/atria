@@ -26,6 +26,12 @@
 # unknown-publisher warning when run.
 appId: com.atria.desktop
 productName: Atria
+# electron-builder implicitly attempts a GH-provider publish when it detects
+# a git-tag-triggered build (needing GH_TOKEN, which this release workflow
+# does not set -- artifact upload is handled explicitly via
+# softprops/action-gh-release instead) -- disabled outright since this
+# project never wants electron-builder's own implicit publish step.
+publish: null
 directories:
   output: dist
   buildResources: build
