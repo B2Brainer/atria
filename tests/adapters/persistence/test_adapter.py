@@ -185,6 +185,28 @@ def test_pre_increment_row_with_no_history_key_deserializes_through_the_real_ada
     assert retrieved.request.history == []
 
 
+def test_nonempty_history_survives_a_real_save_and_get_round_trip(adapter):
+    # Review finding r1-2/r1-3/r1-5: prove request.history, when nonempty,
+    # round-trips through the real PersistenceAdapter's save()/get() (which
+    # serialize/deserialize via record.model_dump_json()/model_validate_json()
+    # over the full InteractionRecord tree), not just through
+    # FakePersistencePort.
+    from core.interaction.models import InteractionTurn
+
+    request = InteractionRequest(
+        input="second",
+        provider_id="openai",
+        model_id="gpt-x",
+        history=[InteractionTurn(input="first", output="first answer")],
+    )
+    record = InteractionRecord(cycle_id=uuid4(), sequence=2, request=request, result=_result())
+    adapter.save(record)
+
+    retrieved = adapter.get(record.id)
+
+    assert retrieved.request.history == [InteractionTurn(input="first", output="first answer")]
+
+
 def test_cycle_continues_with_inherited_context_after_simulated_application_restart(db_path):
     # Increment E AC5/AC6: a cycle of several interactions, persisted via the
     # real SQLite adapter, is retrieved in correct sequence order, and an

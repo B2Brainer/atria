@@ -56,8 +56,13 @@ class InteractionManagement:
         history = [
             InteractionTurn(input=record.request.input, output=record.result.output)
             for record in preceding
-            # A record with no result yet has no output to form a turn from;
-            # it contributes nothing omitted that actually existed.
+            # _assemble_record() (below) is the only production site that
+            # constructs an InteractionRecord, and it only runs after
+            # self._provider.execute() has already returned successfully —
+            # a failed execute() raises and no record is ever persisted for
+            # that attempt. So no record reachable here can actually have
+            # result=None; this guards the model's Optional typing itself,
+            # not a state this write path produces.
             if record.result is not None
         ]
         return request.model_copy(deep=True, update={"history": history})

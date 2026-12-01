@@ -166,6 +166,26 @@ def test_interactions_in_a_different_cycle_never_inherit_another_cycles_context(
     assert provider.received_requests[1].history == []
 
 
+def test_interleaved_cycles_each_keep_only_their_own_accumulated_history():
+    # Review finding r1-1/r1-6: an interleaved A1/B1/A2 sequence, not just
+    # two cycles created back-to-back — proves a cycle's later interaction
+    # excludes another cycle's records even when that other cycle's activity
+    # happened in between, and that history accumulates past one turn.
+    provider = FakeAIProviderPort(InteractionResult(output="answer", status="success"))
+    credentials = FakeCredentialPort()
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_a = InteractionManagement(uuid4(), provider, credentials, records, _PROVIDERS)
+    cycle_b = InteractionManagement(uuid4(), provider, credentials, records, _PROVIDERS)
+
+    cycle_a.initiate(InteractionRequest(input="a1", provider_id="anthropic", model_id="claude"))
+    cycle_b.initiate(InteractionRequest(input="b1", provider_id="anthropic", model_id="claude"))
+    cycle_a.initiate(InteractionRequest(input="a2", provider_id="anthropic", model_id="claude"))
+
+    a2_request = provider.received_requests[2]
+    assert [turn.input for turn in a2_request.history] == ["a1"]
+
+
 def test_initiate_raises_before_invoking_the_provider_when_provider_id_is_unconfigured():
     call_log: list[str] = []
     provider = FakeAIProviderPort(InteractionResult(output="ok", status="success"), call_log)
