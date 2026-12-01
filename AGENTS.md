@@ -111,6 +111,33 @@ and pull request.
   at 5 MB per file with at most 3 rotated files retained. No log record
   ever contains a secret, resolved credential, provider authentication
   header, or raw interaction content.
+- **Local reinstall of the installed app (manual, no auto-update):** the
+  application has no auto-update mechanism (see Release process above) — the
+  official path is always a manual download-and-install from a GitHub
+  Release. To instead reinstall an **unsigned, local development build**
+  (e.g. to verify an unreleased increment's change against the installed
+  app, rather than `npm --prefix desktop run dev`):
+  1. Sync the branch/commit to build from (usually `git checkout main &&
+     git pull --ff-only`).
+  2. Quit the running app (`Cmd+Q`, or confirm no `Atria`/`Atria Helper`
+     process remains) — the build and reinstall both fail or corrupt state
+     against a running instance.
+  3. `npm --prefix desktop run package:mac` — produces
+     `desktop/dist/mac/Atria.app` (unsigned/unnotarized absent
+     `CSC_LINK`/Apple ID secrets; see Signing/notarization above).
+  4. Move the currently-installed `/Applications/Atria.app` aside rather than
+     deleting it (e.g. to `~/Desktop/Atria.app.bak-<timestamp>`) — reversible
+     if the new build misbehaves.
+  5. Copy the new `desktop/dist/mac/Atria.app` into `/Applications/`.
+  6. A build produced this way (copied locally, not downloaded) carries no
+     `com.apple.quarantine` attribute, so it launches without a Gatekeeper
+     prompt; if one was produced some other way and does show one, `xattr -d
+     com.apple.quarantine /Applications/Atria.app` removes it (this is a
+     deliberate choice to run an unsigned local build, not a substitute for
+     an official signed release).
+  This is a **local-only, development convenience** — it does not replace
+  the Release process above, does not publish anything, and should not be
+  used to distribute a build to anyone else.
 - **Backup and recovery:** before applying a pending Alembic migration,
   `PersistenceAdapter` writes a consistent backup of the current database to
   a `backups/` directory alongside it, via SQLite's `VACUUM INTO` (correct
