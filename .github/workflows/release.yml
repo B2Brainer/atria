@@ -73,6 +73,13 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Mirrors ci.yml's desktop-package-smoke: without this,
+          # electron-builder falls back to keychain auto-discovery absent
+          # CSC_LINK, which on a hosted runner surfaced as a hard failure
+          # ("<cwd> not a file") during the first real tag-triggered run of
+          # this job -- explicit CSC_LINK signing (when present) does not
+          # need auto-discovery, so this is safe unconditionally.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run package:mac
 
       - name: Label unsigned/unnotarized artifacts as development builds
