@@ -16,6 +16,14 @@
 # `.github/workflows/release.yml`). Notarization runs via the `afterSign`
 # hook (`scripts/notarize.cjs`), itself conditional on Apple ID credentials
 # being present as environment variables, and is a no-op otherwise.
+#
+# Windows (Increment C): ships unsigned — no Authenticode certificate is
+# configured, so electron-builder falls back to its unsigned-artifact
+# behavior exactly as it does on macOS absent CSC_LINK. This is a resolved,
+# accepted posture for this increment (see
+# `specs/increment-C-windows-packaging.md` "Resolved Decision"), not an
+# oversight: the produced installer triggers Windows SmartScreen's
+# unknown-publisher warning when run.
 appId: com.atria.desktop
 productName: Atria
 directories:
@@ -39,3 +47,6 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
 afterSign: scripts/notarize.cjs
+win:
+  target:
+    - nsis

@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog } from "electron";
 import { BackendClient } from "./backend";
 import { registerIpcHandlers } from "./ipc";
 import { installCrashCapture, Logger } from "./logger";
+import { resolvePackagedPythonExecutable } from "./packaged-paths";
 
 // Electron's own app.getName() (used by app.getPath("userData")/"logs",
 // AND the packaged backend's default ATRIA_DB_PATH below) defaults to
@@ -44,11 +45,9 @@ installCrashCapture(logger);
 // `extraResources`.
 const repoRoot = path.resolve(app.getAppPath(), "..");
 const packagedBackendDir = path.join(process.resourcesPath, "backend");
-const packagedPythonExecutable = path.join(
+const packagedPythonExecutable = resolvePackagedPythonExecutable(
+  process.platform,
   process.resourcesPath,
-  "python-dist",
-  "bin",
-  "python3",
 );
 
 let backend: BackendClient | null = null;
