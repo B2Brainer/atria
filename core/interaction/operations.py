@@ -60,9 +60,10 @@ class InteractionManagement:
             # constructs an InteractionRecord, and it only runs after
             # self._provider.execute() has already returned successfully —
             # a failed execute() raises and no record is ever persisted for
-            # that attempt. So no record reachable here can actually have
-            # result=None; this guards the model's Optional typing itself,
-            # not a state this write path produces.
+            # that attempt. So this write path (initiate()) never produces a
+            # result=None record; a row with no result could still reach this
+            # read path by some other means (direct persistence access, a
+            # future write path), and is excluded the same way.
             if record.result is not None
         ]
         return request.model_copy(deep=True, update={"history": history})
