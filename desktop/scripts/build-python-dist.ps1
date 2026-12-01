@@ -275,7 +275,13 @@ try {
     } finally {
         Pop-Location
     }
-    uv pip install --python $PythonExe -r $RequirementsFile --no-deps
+    # --break-system-packages: uv marks a standalone-installed interpreter as
+    # "externally managed" (PEP 668) on Windows the same as it does on
+    # macOS/Linux -- build-python-dist.sh already passes this flag for
+    # exactly that reason; omitting it here was this script's own gap,
+    # surfaced by a real windows-latest CI run failing with "externally
+    # managed" during uv pip install.
+    uv pip install --python $PythonExe -r $RequirementsFile --no-deps --break-system-packages
     if ($LASTEXITCODE -ne 0) {
         Write-Error -ErrorAction Continue "error: uv pip install failed with exit code $LASTEXITCODE"
         exit 1
