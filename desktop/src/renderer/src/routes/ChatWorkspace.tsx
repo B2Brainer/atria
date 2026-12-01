@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { atria } from "../api";
+import MessageContent from "../components/MessageContent";
 import type { InteractionRecord } from "../../../shared/types";
 
 interface Props {
@@ -127,10 +128,12 @@ export default function ChatWorkspace({
         <div className="thread">
           {records.map((record) => (
             <div className="exchange" key={record.id}>
-              <div className="user-bubble">{record.request.input}</div>
+              <div className="user-bubble">
+                <MessageContent content={record.request.input} />
+              </div>
               {record.result && (
                 <div className="assistant-response">
-                  <div>{record.result.output}</div>
+                  <MessageContent content={record.result.output} />
                   {record.result.metrics && (
                     <>
                       <span className="metric-chip">{record.result.metrics.duration.toFixed(2)} s</span>
