@@ -209,6 +209,8 @@ jobs:
   desktop-package-smoke-windows:
     name: Desktop package smoke test (Windows)
     runs-on: windows-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: desktop
@@ -286,6 +288,15 @@ jobs:
           }
           if (-not $Proc.HasExited) {
             Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue
+            # Confirm the forced kill actually took effect within a short,
+            # bounded wait -- Stop-Process's own success says the request
+            # was issued, not that the process has exited. Diagnostic only:
+            # this never fails the job on its own, since backend readiness
+            # (the one load-bearing signal here) was already decided above.
+            $Proc.WaitForExit(5000) | Out-Null
+            if (-not $Proc.HasExited) {
+              Write-Host "warning: packaged app (PID $($Proc.Id)) still running after a forced kill -- the runner will reclaim it at job teardown"
+            }
           }
           Write-Host "===== main process log ====="
           if (Test-Path -LiteralPath $MainLog) { Get-Content -LiteralPath $MainLog } else { Write-Host "(no main log produced)" }
