@@ -11,7 +11,7 @@ permissions:
 jobs:
   package-mac:
     name: Package macOS (Node 24 LTS)
-    runs-on: macos-14
+    runs-on: macos-latest
     defaults:
       run:
         working-directory: desktop
@@ -84,7 +84,7 @@ jobs:
             mv "$f" "${f%.*}-unsigned.${f##*.}"
           done
 
-      - uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7785e276c # v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           draft: ${{ steps.creds.outputs.fully_signed != 'true' }}
           files: |
