@@ -110,3 +110,64 @@ jobs:
           files: |
             desktop/dist/*.dmg
             desktop/dist/*.zip
+
+  # Increment D (CI/CD for both platforms): Windows release counterpart to
+  # package-mac above. Increment C resolved Windows signing as "ship
+  # unsigned" (no Authenticode credentials exist) — there is no
+  # credential-gated signed/unsigned branch to resolve here, unlike
+  # package-mac's creds/fully_signed step; the produced installer is
+  # unconditionally labeled as an unsigned/development build.
+  #
+  # `needs: package-mac`: both jobs attach to the same tag's GitHub Release
+  # via action-gh-release -- without a dependency, they'd race to create it
+  # concurrently. Sequencing costs a few extra minutes on a low-frequency
+  # tag-triggered workflow, which is cheap compared to a flaky first-release
+  # creation race.
+  package-win:
+    name: Package Windows (Node 24 LTS)
+    needs: package-mac
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run package:win
+
+      - name: Label the unsigned/development build
+        working-directory: desktop/dist
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Installers = Get-ChildItem -Filter "*.exe" -ErrorAction SilentlyContinue
+          if (-not $Installers) {
+            Write-Error "error: no .exe installer found under desktop\dist -- package:win produced no Windows artifact"
+            exit 1
+          }
+          foreach ($installer in $Installers) {
+            $newName = "$($installer.BaseName)-unsigned$($installer.Extension)"
+            Rename-Item -LiteralPath $installer.FullName -NewName $newName
+          }
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          draft: true
+          files: |
+            desktop/dist/*.exe

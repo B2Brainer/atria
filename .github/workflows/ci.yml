@@ -198,3 +198,114 @@ jobs:
             echo "error: the app never logged \"backend reached readiness\" while the process was still running — it did not reach readiness (packaged resourcesPath/python-dist resolution likely broken, a code-signing/execution policy refusal, or the process crashed on startup — see the codesign diagnostics and logs above)" >&2
             exit 1
           fi
+
+  # Increment D (CI/CD for both platforms): the Windows equivalent of
+  # desktop-package-smoke above. Proves, on a real windows-latest runner,
+  # that build-python-dist.ps1's output and the win: electron-builder
+  # stanza (both Increment C) actually produce a packaged app that reaches
+  # backend readiness — this is also the real-Windows execution evidence
+  # that closes Increment C's own previously-UNVERIFIED AC2/3/6/7 (see
+  # specs/increment-D-ci-cd-both-platforms.md AC7).
+  desktop-package-smoke-windows:
+    name: Desktop package smoke test (Windows)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: astral-sh/setup-uv@e4db8464a088ece1b920f60402e813ea4de65b8f # v4
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - run: npm run build
+      - run: npm run package:prepare-python:win
+      # --dir skips NSIS compression (unneeded for a smoke test) but still
+      # produces a real, packaged app with extraResources placed exactly as
+      # electron-builder places them in a release build.
+      - run: npx electron-builder --win --dir --config electron-builder.yml
+      - name: Launch the packaged app and verify the backend reaches readiness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $AppPath = Get-ChildItem -Path dist -Recurse -Filter "Atria.exe" -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+          if (-not $AppPath) {
+            Write-Error "error: no Atria.exe found under desktop\dist"
+            exit 1
+          }
+          Write-Host "==> launching $AppPath"
+          $UserDataDir = Join-Path $env:APPDATA "Atria"
+          $MainLog = Join-Path $UserDataDir "logs\atria-main.log"
+          $BackendLog = Join-Path $UserDataDir "logs\atria-backend.log"
+          Remove-Item -LiteralPath $MainLog -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath $BackendLog -Force -ErrorAction SilentlyContinue
+          $StdoutLog = Join-Path $env:RUNNER_TEMP "atria-stdout.log"
+          $StderrLog = Join-Path $env:RUNNER_TEMP "atria-stderr.log"
+          $Proc = Start-Process -FilePath $AppPath -PassThru `
+              -RedirectStandardOutput $StdoutLog -RedirectStandardError $StderrLog
+          # Mirrors desktop-package-smoke's bash logic: check the log BEFORE
+          # the liveness probe, since the file write completes before the
+          # process can exit, so a process that crashes in the same instant
+          # the line was written must still be credited with having reached
+          # it (the stability recheck below, not this probe, then catches
+          # that case).
+          $Ready = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            if ((Test-Path -LiteralPath $MainLog) -and (Select-String -LiteralPath $MainLog -Pattern "backend reached readiness" -Quiet -ErrorAction SilentlyContinue)) {
+              Start-Sleep -Seconds 2
+              $Proc.Refresh()
+              if (-not $Proc.HasExited) {
+                $Ready = $true
+              }
+              break
+            }
+            $Proc.Refresh()
+            if ($Proc.HasExited) {
+              break
+            }
+            Start-Sleep -Seconds 1
+          }
+          # Bound the shutdown wait: an app that ignores a polite close must
+          # never be able to hang this job until the runner's own hard
+          # timeout.
+          if (-not $Proc.HasExited) {
+            Stop-Process -Id $Proc.Id -ErrorAction SilentlyContinue
+            for ($i = 0; $i -lt 5; $i++) {
+              $Proc.Refresh()
+              if ($Proc.HasExited) { break }
+              Start-Sleep -Seconds 1
+            }
+          }
+          if (-not $Proc.HasExited) {
+            Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue
+            # Confirm the forced kill actually took effect within a short,
+            # bounded wait -- Stop-Process's own success says the request
+            # was issued, not that the process has exited. Diagnostic only:
+            # this never fails the job on its own, since backend readiness
+            # (the one load-bearing signal here) was already decided above.
+            $Proc.WaitForExit(5000) | Out-Null
+            if (-not $Proc.HasExited) {
+              Write-Host "warning: packaged app (PID $($Proc.Id)) still running after a forced kill -- the runner will reclaim it at job teardown"
+            }
+          }
+          Write-Host "===== main process log ====="
+          if (Test-Path -LiteralPath $MainLog) { Get-Content -LiteralPath $MainLog } else { Write-Host "(no main log produced)" }
+          Write-Host "===== backend log ====="
+          if (Test-Path -LiteralPath $BackendLog) { Get-Content -LiteralPath $BackendLog } else { Write-Host "(no backend log produced)" }
+          Write-Host "===== captured stdout/stderr ====="
+          if (Test-Path -LiteralPath $StdoutLog) { Get-Content -LiteralPath $StdoutLog }
+          if (Test-Path -LiteralPath $StderrLog) { Get-Content -LiteralPath $StderrLog }
+          if (-not $Ready) {
+            Write-Error "error: the app never logged `"backend reached readiness`" while the process was still running — it did not reach readiness (packaged resourcesPath/python-dist resolution likely broken, or the process crashed on startup — see the logs above)"
+            exit 1
+          }
