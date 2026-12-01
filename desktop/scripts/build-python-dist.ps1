@@ -275,7 +275,11 @@ try {
     } finally {
         Pop-Location
     }
-    uv pip install --python $PythonExe -r $RequirementsFile --no-deps
+    # --break-system-packages: the standalone interpreter is PEP 668
+    # externally-managed on Windows too -- build-python-dist.sh already
+    # passes this flag for the same reason; omitting it here was this
+    # script's own gap.
+    uv pip install --python $PythonExe -r $RequirementsFile --no-deps --break-system-packages
     if ($LASTEXITCODE -ne 0) {
         Write-Error -ErrorAction Continue "error: uv pip install failed with exit code $LASTEXITCODE"
         exit 1
