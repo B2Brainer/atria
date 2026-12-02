@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { atria } from "../api";
 import MessageContent from "../components/MessageContent";
 import ModelSelector from "../components/ModelSelector";
-import { IconChevronDown, IconGear, IconPlus, IconSend } from "../components/icons";
+import { IconChevronDown, IconGear, IconPanel, IconPlus, IconSend } from "../components/icons";
 import { downloadBlob, formatCycleAsJson, formatCycleAsMarkdown } from "../lib/export";
 import type { InteractionRecord, ModelDescriptor } from "../../../shared/types";
 
@@ -56,6 +56,7 @@ export default function ChatWorkspace({
   const [modelId, setModelId] = useState("");
   const [sending, setSending] = useState(false);
   const [exportMenuCycleId, setExportMenuCycleId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Retrieves the cycle's full, currently persisted record set at export
   // time (not whatever subset is already held in `history`/`records` state)
@@ -131,6 +132,13 @@ export default function ChatWorkspace({
     grouped[groupLabel(entry.mostRecentAt)].push(entry);
   }
 
+  const modelLabel = (providerIdOfRecord: string, modelIdOfRecord: string): string => {
+    const match = models.find(
+      (model) => model.provider_id === providerIdOfRecord && model.model_id === modelIdOfRecord,
+    );
+    return match ? match.display_name : modelIdOfRecord;
+  };
+
   const handleSend = async () => {
     if (!input.trim() || sending || !modelId) return;
     setSending(true);
@@ -140,9 +148,23 @@ export default function ChatWorkspace({
     setSending(false);
   };
 
+  // tsconfig's lib target (ES2022) predates Array.prototype.findLast, so this
+  // walks backwards manually rather than allocating a reversed copy per render.
+  let latestRecordWithResult: InteractionRecord | undefined;
+  for (let i = records.length - 1; i >= 0; i--) {
+    if (records[i].result) {
+      latestRecordWithResult = records[i];
+      break;
+    }
+  }
+
   return (
     <>
-      <aside className="sidebar">
+      <aside
+        className={`sidebar${sidebarCollapsed ? " collapsed" : ""}`}
+        aria-hidden={sidebarCollapsed}
+        inert={sidebarCollapsed}
+      >
         <h1>Atria</h1>
         <button className="new-interaction-button btn btn-primary" onClick={onNewInteraction} type="button">
           <IconPlus />
@@ -222,41 +244,76 @@ export default function ChatWorkspace({
       </aside>
       <main className="main-panel">
         <div className="workspace-header">
-          <ModelSelector
-            models={models}
-            providerId={providerId}
-            modelId={modelId}
-            onSelect={(nextProviderId, nextModelId) => {
-              setProviderId(nextProviderId);
-              setModelId(nextModelId);
-            }}
-          />
+          <div className="workspace-header-start">
+            <button
+              type="button"
+              className="sidebar-toggle-button"
+              aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
+              onClick={() => setSidebarCollapsed((value) => !value)}
+            >
+              <IconPanel />
+            </button>
+            <ModelSelector
+              models={models}
+              providerId={providerId}
+              modelId={modelId}
+              onSelect={(nextProviderId, nextModelId) => {
+                setProviderId(nextProviderId);
+                setModelId(nextModelId);
+              }}
+            />
+          </div>
+          {latestRecordWithResult && (
+            <button
+              type="button"
+              className="cycle-details-button btn"
+              onClick={() => onViewDetails(latestRecordWithResult.id)}
+            >
+              Cycle details
+            </button>
+          )}
         </div>
         <div className="thread">
-          {records.map((record) => (
-            <div className="exchange" key={record.id}>
-              <div className="user-bubble">
-                <MessageContent content={record.request.input} />
-              </div>
-              {record.result && (
-                <div className="assistant-response">
-                  <MessageContent content={record.result.output} />
-                  {record.result.metrics && (
-                    <>
-                      <span className="metric-chip">{record.result.metrics.duration.toFixed(2)} s</span>
-                      <span className="metric-chip">
-                        {record.result.metrics.input_tokens + record.result.metrics.output_tokens}{" "}
-                        tokens
-                      </span>
-                    </>
-                  )}
-                  <span className="view-details-link" onClick={() => onViewDetails(record.id)}>
-                    View details
-                  </span>
+          <div className="conversation-container">
+            {records.map((record) => (
+              <div className="exchange" key={record.id}>
+                <div className="user-bubble">
+                  <MessageContent content={record.request.input} />
                 </div>
-              )}
-            </div>
-          ))}
+                {record.result && (
+                  <div className="assistant-response">
+                    <div className="assistant-response-model">
+                      {modelLabel(record.request.provider_id, record.request.model_id)}
+                    </div>
+                    <MessageContent content={record.result.output} />
+                    {record.result.metrics && (
+                      <>
+                        <span className="metric-chip">{record.result.metrics.duration.toFixed(2)} s</span>
+                        <span className="metric-chip">
+                          {record.result.metrics.input_tokens + record.result.metrics.output_tokens}{" "}
+                          tokens
+                        </span>
+                      </>
+                    )}
+                    <span
+                      className="view-details-link"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onViewDetails(record.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onViewDetails(record.id);
+                        }
+                      }}
+                    >
+                      Interaction details
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
         <div className="composer">
           <div className="composer-card">

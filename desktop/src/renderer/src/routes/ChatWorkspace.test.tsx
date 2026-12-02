@@ -459,4 +459,210 @@ describe("ChatWorkspace", () => {
 
     expect(onSubmit).toHaveBeenCalledWith("hello", "anthropic", "claude-sonnet");
   });
+
+  describe("per-response model label", () => {
+    function recordWithResult(providerId: string, modelId: string) {
+      return {
+        id: "rec-1",
+        cycle_id: "cycle-1",
+        sequence: 1,
+        request: { input: "hi", provider_id: providerId, model_id: modelId, parameters: {}, history: [] },
+        result: { output: "hello back", status: "success" as const, metrics: null },
+        created_at: new Date().toISOString(),
+      };
+    }
+
+    it("resolves the model's display_name from the catalog by (provider_id, model_id)", () => {
+      render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[recordWithResult("openai", "gpt-4o-mini")]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={noop}
+        />,
+      );
+
+      expect(screen.getByText("GPT-4o mini")).toBeInTheDocument();
+    });
+
+    it("falls back to the raw model_id when no catalog entry matches", () => {
+      render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[recordWithResult("openai", "unlisted-model-xyz")]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={noop}
+        />,
+      );
+
+      expect(screen.getByText("unlisted-model-xyz")).toBeInTheDocument();
+    });
+
+    it("falls back to the raw model_id when the provider_id does not match (model_id collision across providers)", () => {
+      render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[recordWithResult("anthropic", "gpt-4o-mini")]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={noop}
+        />,
+      );
+
+      expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument();
+    });
+  });
+
+  describe("Cycle details button", () => {
+    function recordAtSeq(id: string, hasResult: boolean) {
+      return {
+        id,
+        cycle_id: "cycle-1",
+        sequence: 1,
+        request: { input: `msg ${id}`, provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+        result: hasResult ? { output: "reply", status: "success" as const, metrics: null } : null,
+        created_at: new Date().toISOString(),
+      };
+    }
+
+    it("is not rendered when there are no records", () => {
+      render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={noop}
+        />,
+      );
+
+      expect(screen.queryByRole("button", { name: "Cycle details" })).not.toBeInTheDocument();
+    });
+
+    it("is not rendered when records exist but none has a result yet", () => {
+      render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[recordAtSeq("rec-1", false)]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={noop}
+        />,
+      );
+
+      expect(screen.queryByRole("button", { name: "Cycle details" })).not.toBeInTheDocument();
+    });
+
+    it("targets the most recent record with a result, not the last record overall, and not the first match", () => {
+      const onViewDetails = vi.fn();
+      render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[
+            recordAtSeq("rec-1", true),
+            recordAtSeq("rec-2", true),
+            recordAtSeq("rec-3", false),
+          ]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={onViewDetails}
+        />,
+      );
+
+      const button = screen.getByRole("button", { name: "Cycle details" });
+      fireEvent.click(button);
+
+      expect(onViewDetails).toHaveBeenCalledWith("rec-2");
+      expect(onViewDetails).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("sidebar collapse toggle", () => {
+    it("toggles the sidebar's collapsed class and the toggle button's aria-label on each click", () => {
+      const { container } = render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={noop}
+        />,
+      );
+
+      const sidebar = container.querySelector(".sidebar");
+      expect(sidebar).not.toBeNull();
+      expect(sidebar).not.toHaveClass("collapsed");
+
+      const toggle = screen.getByRole("button", { name: "Hide sidebar" });
+      fireEvent.click(toggle);
+
+      expect(sidebar).toHaveClass("collapsed");
+      expect(screen.getByRole("button", { name: "Show sidebar" })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Show sidebar" }));
+
+      expect(sidebar).not.toHaveClass("collapsed");
+      expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
+    });
+  });
+
+  it("renames the per-response link to 'Interaction details' while preserving the onViewDetails callback", () => {
+    const onViewDetails = vi.fn();
+    render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[
+          {
+            id: "rec-1",
+            cycle_id: "cycle-1",
+            sequence: 1,
+            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+            result: { output: "hello back", status: "success", metrics: null },
+            created_at: new Date().toISOString(),
+          },
+        ]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={onViewDetails}
+      />,
+    );
+
+    expect(screen.queryByText("View details")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Interaction details"));
+    expect(onViewDetails).toHaveBeenCalledWith("rec-1");
+  });
 });
