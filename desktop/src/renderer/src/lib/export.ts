@@ -62,7 +62,12 @@ export function formatRecordAsMarkdown(record: InteractionRecord, headingLevel =
 
   lines.push(`${h2} Prior context`, "");
   if (record.request.history.length === 0) {
-    lines.push("_None — this is the first interaction of its AI Usage Cycle._", "");
+    lines.push(
+      record.sequence === 1
+        ? "_None — this is the first interaction of its AI Usage Cycle._"
+        : "_None — no prior-turn history was recorded for this interaction._",
+      "",
+    );
   } else {
     record.request.history.forEach((turn, index) => {
       lines.push(`${index + 1}. **User:** ${turn.input}`);
@@ -87,24 +92,33 @@ export interface CycleJsonExport {
   interaction_records: InteractionRecord[];
 }
 
-// `records` is expected already sorted by sequence (as `atria.listByCycle`
-// already returns it) — no re-sorting or reconstruction happens here.
+// `atria.listByCycle` already returns records sorted by `sequence`
+// (InteractionRecordManagement._reconstruct_conversation); sorting again
+// here is a defensive guarantee, not a correction of an expected input, so
+// both cycle-export entry points can promise "in original sequence order"
+// on their own terms rather than on a caller's.
+function bySequence(records: InteractionRecord[]): InteractionRecord[] {
+  return [...records].sort((a, b) => a.sequence - b.sequence);
+}
+
 export function formatCycleAsJson(cycleId: string, records: InteractionRecord[]): CycleJsonExport {
+  const ordered = bySequence(records);
   return {
     cycle_id: cycleId,
-    interaction_count: records.length,
-    interaction_records: records,
+    interaction_count: ordered.length,
+    interaction_records: ordered,
   };
 }
 
 export function formatCycleAsMarkdown(cycleId: string, records: InteractionRecord[]): string {
+  const ordered = bySequence(records);
   const lines: string[] = [];
   lines.push("# AI Usage Cycle", "");
   lines.push(`- **Cycle ID:** ${cycleId}`);
-  lines.push(`- **Interactions:** ${records.length}`);
+  lines.push(`- **Interactions:** ${ordered.length}`);
   lines.push("");
 
-  records.forEach((record) => {
+  ordered.forEach((record) => {
     lines.push(formatRecordAsMarkdown(record, 2));
     lines.push("");
   });

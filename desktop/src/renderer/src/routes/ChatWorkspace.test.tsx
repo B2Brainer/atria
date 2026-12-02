@@ -9,8 +9,16 @@ vi.mock("../api", () => ({
   atria: { listByCycle: vi.fn() },
 }));
 
+const originalCreateObjectURL = URL.createObjectURL;
+const originalRevokeObjectURL = URL.revokeObjectURL;
+
 afterEach(() => {
   vi.clearAllMocks();
+  // The cycle-export tests below stub URL.createObjectURL/revokeObjectURL
+  // via Object.assign; restore the originals so later tests in this file
+  // (or other files sharing this jsdom instance) never see the stub.
+  URL.createObjectURL = originalCreateObjectURL;
+  URL.revokeObjectURL = originalRevokeObjectURL;
 });
 
 const noop = () => {};

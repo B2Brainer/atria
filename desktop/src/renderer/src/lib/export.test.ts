@@ -32,7 +32,7 @@ function fixtureCycle(): InteractionRecord[] {
         input: "Summarize the attached log, here is one with ```embedded backticks```.",
         provider_id: "anthropic",
         model_id: "claude-sonnet-5",
-        parameters: { temperature: 0.2 },
+        parameters: { note: "```escape attempt```" },
         history: [{ input: "Hello", output: "Hi, how can I help?" }],
       },
       result: {
@@ -88,6 +88,15 @@ describe("formatCycleAsJson", () => {
 
     expect(exported.interaction_records[2].result).toBeNull();
   });
+
+  it("re-orders an out-of-sequence input array by sequence, not caller order (AC1)", () => {
+    const records = fixtureCycle();
+    const shuffled = [records[2], records[0], records[1]];
+
+    const exported = formatCycleAsJson("cycle-1", shuffled);
+
+    expect(exported.interaction_records.map((record) => record.sequence)).toEqual([1, 2, 3]);
+  });
 });
 
 describe("formatCycleAsMarkdown", () => {
@@ -114,7 +123,17 @@ describe("formatCycleAsMarkdown", () => {
     expect(exported).toContain("Here is code:\n\n```python\nprint('hi')\n```\n\nAnd math: $E = mc^2$.");
   });
 
-  it("widens the parameters fence past embedded backticks for the affected interaction", () => {
+  it("widens the parameters code fence when a parameter value contains backticks", () => {
+    const records = fixtureCycle();
+    const exported = formatCycleAsMarkdown("cycle-1", records);
+
+    const fenceLines = exported.split("\n").filter((line) => /^`{3,}json$/.test(line));
+    const widenedFence = fenceLines.find((line) => line.length - "json".length > 3);
+    expect(widenedFence).toBeDefined();
+    expect(exported).toContain("```escape attempt```");
+  });
+
+  it("preserves embedded backticks in the Input text verbatim, independent of fence-widening", () => {
     const records = fixtureCycle();
     const exported = formatCycleAsMarkdown("cycle-1", records);
 
@@ -139,5 +158,23 @@ describe("formatCycleAsMarkdown", () => {
     expect(exported).toContain("Still waiting");
     expect(exported).toContain("- **Status:** pending");
     expect(exported).not.toContain("undefined");
+  });
+
+  it("re-orders an out-of-sequence input array by sequence (AC1)", () => {
+    const records = fixtureCycle();
+    const shuffled = [records[2], records[0], records[1]];
+
+    const exported = formatCycleAsMarkdown("cycle-1", shuffled);
+
+    expect(exported.indexOf("rec-1")).toBeLessThan(exported.indexOf("rec-2"));
+    expect(exported.indexOf("rec-2")).toBeLessThan(exported.indexOf("rec-3"));
+  });
+
+  it("labels a later interaction's empty history distinctly from the cycle's actual first interaction", () => {
+    const records = fixtureCycle();
+    const exported = formatCycleAsMarkdown("cycle-1", records);
+
+    expect(exported).toContain("_None — this is the first interaction of its AI Usage Cycle._");
+    expect(exported).toContain("_None — no prior-turn history was recorded for this interaction._");
   });
 });

@@ -65,7 +65,11 @@ export default function ChatWorkspace({
     let cycleRecords: InteractionRecord[];
     try {
       cycleRecords = await atria.listByCycle(cycleId);
-    } catch {
+    } catch (error) {
+      // Keep the diagnostic non-sensitive (cycle id + error only, never
+      // record content) — this is the only signal available for a failed
+      // export, since the UI has no toast/banner mechanism to surface one.
+      console.error(`Failed to export AI Usage Cycle ${cycleId}:`, error);
       return;
     }
     if (format === "json") {
