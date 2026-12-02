@@ -21,6 +21,8 @@ import httpx
 from core.interaction.models import ProviderConfiguration
 from core.ports.credentials import CredentialPort
 
+from adapters.providers._openai_compatible import require_https_or_loopback
+
 DEFAULT_TIMEOUT = 30.0
 
 
@@ -85,14 +87,19 @@ class PerplexityCatalogClient:
         except LookupError:
             raise PerplexityCatalogError("no Perplexity credential is configured") from None
 
+        # Same Bearer-credential-over-plaintext risk as the chat-completions
+        # adapter: enforced identically, before the secret is ever placed in
+        # a header.
+        require_https_or_loopback(self._models_endpoint, "perplexity")
+
         headers = {"Authorization": f"Bearer {secret}"}
-        # error built INSIDE the except block but raised OUTSIDE it (below):
-        # httpx sets `.request` (headers included) on its own exceptions, so
-        # raising while still "handling" exc would set this exception's
-        # __context__ to exc (carrying the Bearer secret), even with
-        # `from None` (which only suppresses __cause__/traceback display,
-        # not __context__ itself) — raising after leaving the except block
-        # avoids that entirely.
+        # Every error below is built INSIDE its except block but raised
+        # OUTSIDE it: httpx attaches the request (headers included) to its
+        # own exceptions, and a JSON decode error's .doc (or a malformed-
+        # entry TypeError raised from one) carries the raw response body —
+        # chaining here (even via `from None`, which only suppresses
+        # __cause__/traceback display, not __context__ itself) would put
+        # the secret or the raw body on this exception's __context__.
         error: PerplexityCatalogError | None = None
         try:
             response = self._client.get(
@@ -108,28 +115,32 @@ class PerplexityCatalogClient:
                 f"Perplexity catalog request returned HTTP {response.status_code}"
             )
 
+        payload = entries = None
         try:
             payload = response.json()
             entries = payload["data"]
             if not isinstance(entries, list):
                 raise TypeError(f"expected a list for 'data', got {type(entries).__name__}")
         except (ValueError, KeyError, TypeError) as exc:
-            # Not exception-chained: a JSON decode error's .doc carries the
-            # full raw response body.
-            raise PerplexityCatalogError(
+            error = PerplexityCatalogError(
                 f"Perplexity catalog response could not be parsed: {exc}"
-            ) from None
+            )
+        if error is not None:
+            raise error
 
         models: list[CatalogModel] = []
         for entry in entries:
+            model_id = None
             try:
                 model_id = entry["id"]
                 if not isinstance(model_id, str):
                     raise TypeError(f"expected a string model id, got {type(model_id).__name__}")
             except (KeyError, TypeError) as exc:
-                raise PerplexityCatalogError(
+                error = PerplexityCatalogError(
                     f"Perplexity catalog entry missing a valid 'id': {exc}"
-                ) from None
+                )
+            if error is not None:
+                raise error
             models.append(
                 CatalogModel(
                     model_id=model_id,

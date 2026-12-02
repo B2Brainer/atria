@@ -115,7 +115,28 @@ class PerplexityProviderAdapter(AIProviderPort):
     ) -> ExecutionMetrics | None:
         usage = payload.get("usage")
         if usage is None:
+            # No usage data at all: cost cannot be derived, so metrics as a
+            # whole are left absent rather than reporting a partial/
+            # fabricated ExecutionMetrics.
             return None
+
+        # Usage SHAPE is validated independently of pricing availability
+        # (below): malformed usage data must raise regardless of whether the
+        # catalog happens to have a price for this model — a missing or
+        # unreachable catalog is "no price available," never a license to
+        # skip validating what the provider actually sent.
+        error: ProviderResponseError | None = None
+        input_tokens = output_tokens = None
+        try:
+            input_tokens = usage["prompt_tokens"]
+            output_tokens = usage["completion_tokens"]
+        except (KeyError, TypeError) as exc:
+            # TypeError also covers a non-dict `usage` (unsubscriptable).
+            error = ProviderResponseError(
+                f"provider response usage data could not be parsed: {exc}"
+            )
+        if error is not None:
+            raise error
 
         # Never raises on a catalog failure: an unreachable catalog or a
         # model absent from it both mean "no price can be derived right
@@ -125,18 +146,15 @@ class PerplexityProviderAdapter(AIProviderPort):
         if pricing is None:
             return None
 
-        error: ProviderResponseError | None = None
-        cost = input_tokens = output_tokens = None
+        error = None
+        cost = None
         try:
-            input_tokens = usage["prompt_tokens"]
-            output_tokens = usage["completion_tokens"]
             input_price, output_price = pricing
             cost = (input_tokens * input_price + output_tokens * output_price) / Decimal(
                 1_000_000
             )
-        except (KeyError, TypeError) as exc:
-            # TypeError also covers a non-dict `usage` (unsubscriptable) and
-            # non-numeric token counts (arithmetic against a Decimal price).
+        except TypeError as exc:
+            # Non-numeric token counts (arithmetic against a Decimal price).
             error = ProviderResponseError(
                 f"provider response usage data could not be parsed: {exc}"
             )

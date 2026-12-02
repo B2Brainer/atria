@@ -123,30 +123,50 @@ class AIProviderAdapter(AIProviderPort):
     def _derive_metrics(
         self, payload: dict, response: httpx.Response, model_id: str
     ) -> ExecutionMetrics | None:
+        usage = payload.get("usage")
+        if usage is None:
+            # No usage data at all: cost cannot be derived, so metrics as a
+            # whole are left absent rather than reporting a partial/
+            # fabricated ExecutionMetrics.
+            return None
+
+        # Usage SHAPE is validated independently of pricing availability
+        # (below): malformed usage data must raise regardless of whether
+        # this model happens to have a pricing-table entry — a missing
+        # entry is "no price available," never a license to skip validating
+        # what the provider actually sent.
+        error: ProviderResponseError | None = None
+        input_tokens = output_tokens = None
+        try:
+            input_tokens = usage["prompt_tokens"]
+            output_tokens = usage["completion_tokens"]
+        except (KeyError, TypeError) as exc:
+            # TypeError also covers a non-dict `usage` (unsubscriptable).
+            error = ProviderResponseError(
+                f"provider response usage data could not be parsed: {exc}"
+            )
+        if error is not None:
+            raise error
+
         # Priced by the model_id THIS request asked for, not payload["model"]:
         # OpenAI's response often echoes a more specific, versioned model
         # string (e.g. "gpt-4o-mini-2024-07-18") that would never match a
         # pricing-table entry keyed by the configured alias.
-        usage = payload.get("usage")
         pricing = PRICING_PER_MILLION_TOKENS.get(model_id)
-        if usage is None or pricing is None:
-            # No usage data, or a model this adapter has no pricing for: cost
-            # cannot be derived, so metrics as a whole are left absent rather
-            # than reporting a partial/fabricated ExecutionMetrics.
+        if pricing is None:
+            # A model this adapter has no pricing for: cost cannot be
+            # derived, so metrics as a whole are left absent.
             return None
 
-        error: ProviderResponseError | None = None
-        cost = input_tokens = output_tokens = None
+        error = None
+        cost = None
         try:
-            input_tokens = usage["prompt_tokens"]
-            output_tokens = usage["completion_tokens"]
             input_price, output_price = pricing
             cost = (input_tokens * input_price + output_tokens * output_price) / Decimal(
                 1_000_000
             )
-        except (KeyError, TypeError) as exc:
-            # TypeError also covers a non-dict `usage` (unsubscriptable) and
-            # non-numeric token counts (arithmetic against a Decimal price).
+        except TypeError as exc:
+            # Non-numeric token counts (arithmetic against a Decimal price).
             error = ProviderResponseError(
                 f"provider response usage data could not be parsed: {exc}"
             )

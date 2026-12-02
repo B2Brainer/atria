@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
+from adapters.providers._openai_compatible import InsecureEndpointError
 from adapters.providers.perplexity_catalog import PerplexityCatalogClient, PerplexityCatalogError
 from core.interaction.models import ProviderConfiguration
 from core.ports.credentials import CredentialPort
@@ -192,3 +193,53 @@ def test_network_failure_exception_carries_no_chained_request_with_the_credentia
 
     assert excinfo.value.__cause__ is None
     assert excinfo.value.__context__ is None
+
+
+def test_parse_error_exception_carries_no_chained_raw_response_body():
+    # A json.JSONDecodeError's .doc attribute holds the FULL raw response
+    # text that failed to parse -- chaining it (via `from exc`, or implicitly
+    # via __context__) would carry that raw body on the raised
+    # PerplexityCatalogError's exception chain.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="not json, contains pplx-secret too")
+
+    client = _catalog_client(handler)
+
+    with pytest.raises(PerplexityCatalogError) as excinfo:
+        client.list_models()
+
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__context__ is None
+
+
+def test_malformed_entry_exception_carries_no_chained_context():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"object": "list", "data": [{"object": "model"}]})
+
+    client = _catalog_client(handler)
+
+    with pytest.raises(PerplexityCatalogError) as excinfo:
+        client.list_models()
+
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__context__ is None
+
+
+def test_list_models_raises_and_issues_no_request_for_a_non_https_models_endpoint():
+    requests_seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests_seen.append(request)
+        return httpx.Response(200, json={"object": "list", "data": []})
+
+    client = PerplexityCatalogClient(
+        _configurations(),
+        _FakeCredentialPort({"perplexity-key": "pplx-secret"}),
+        "http://provider.invalid/v1/models",
+        client=_client(handler),
+    )
+
+    with pytest.raises(InsecureEndpointError):
+        client.list_models()
+
+    assert requests_seen == []

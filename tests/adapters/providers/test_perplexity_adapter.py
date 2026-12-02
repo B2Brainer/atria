@@ -214,6 +214,20 @@ def test_execute_raises_when_usage_data_is_malformed_instead_of_merely_missing()
         adapter.execute(_request())
 
 
+def test_execute_raises_on_malformed_usage_even_when_the_model_is_unpriced():
+    # The malformed-usage case above used a PRICED model; this proves the
+    # validation order itself -- usage shape is checked BEFORE pricing
+    # availability, so a catalog miss/outage can never mask malformed usage
+    # data by returning None before the parse is ever attempted.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_success_payload(usage="not an object"))
+
+    adapter = _adapter(handler, catalog=_FakeCatalog())  # no pricing configured
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request(model_id="some-unpriced-model"))
+
+
 # AC4 -------------------------------------------------------------------
 
 
