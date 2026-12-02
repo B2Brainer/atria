@@ -160,7 +160,11 @@ export default function ChatWorkspace({
 
   return (
     <>
-      <aside className={`sidebar${sidebarCollapsed ? " collapsed" : ""}`}>
+      <aside
+        className={`sidebar${sidebarCollapsed ? " collapsed" : ""}`}
+        aria-hidden={sidebarCollapsed}
+        inert={sidebarCollapsed}
+      >
         <h1>Atria</h1>
         <button className="new-interaction-button btn btn-primary" onClick={onNewInteraction} type="button">
           <IconPlus />
@@ -291,7 +295,18 @@ export default function ChatWorkspace({
                         </span>
                       </>
                     )}
-                    <span className="view-details-link" onClick={() => onViewDetails(record.id)}>
+                    <span
+                      className="view-details-link"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onViewDetails(record.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onViewDetails(record.id);
+                        }
+                      }}
+                    >
                       Interaction details
                     </span>
                   </div>
