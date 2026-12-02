@@ -73,12 +73,20 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
             <span aria-hidden="true"> ⌄</span>
           </button>
           {exportMenuOpen && (
-            <div className="export-selector-popover">
+            <div
+              className="export-selector-popover"
+              role="listbox"
+              aria-label="Export format"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setExportMenuOpen(false);
+              }}
+            >
               <div
                 role="option"
                 aria-selected={false}
                 tabIndex={0}
                 className="export-selector-row"
+                autoFocus
                 onClick={() => {
                   exportAsJsonFile(record);
                   setExportMenuOpen(false);
@@ -87,8 +95,6 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     exportAsJsonFile(record);
-                    setExportMenuOpen(false);
-                  } else if (event.key === "Escape") {
                     setExportMenuOpen(false);
                   }
                 }}
@@ -109,8 +115,6 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
                     event.preventDefault();
                     exportAsMarkdownFile(record);
                     setExportMenuOpen(false);
-                  } else if (event.key === "Escape") {
-                    setExportMenuOpen(false);
                   }
                 }}
               >
@@ -129,14 +133,25 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
   );
 }
 
-function exportAsJsonFile(record: InteractionRecord): void {
-  const blob = new Blob([JSON.stringify(record, null, 2)], { type: "application/json" });
+function downloadBlob(content: string, type: string, filename: string): void {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${record.id}.json`;
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function exportAsJsonFile(record: InteractionRecord): void {
+  downloadBlob(JSON.stringify(record, null, 2), "application/json", `${record.id}.json`);
+}
+
+// A fence of backticks must be longer than any backtick run already present
+// in the fenced content, or the content breaks out of the code block early.
+function codeFence(content: string): string {
+  const longestRun = Math.max(2, ...(content.match(/`+/g) ?? []).map((run) => run.length));
+  return "`".repeat(longestRun + 1);
 }
 
 // `result.output`/`request.input` are inserted verbatim (no escaping or
@@ -165,10 +180,12 @@ function formatRecordAsMarkdown(record: InteractionRecord): string {
     lines.push("");
   }
 
+  const parametersJson = JSON.stringify(record.request.parameters, null, 2);
+  const fence = codeFence(parametersJson);
   lines.push("## Parameters", "");
-  lines.push("```json");
-  lines.push(JSON.stringify(record.request.parameters, null, 2));
-  lines.push("```", "");
+  lines.push(`${fence}json`);
+  lines.push(parametersJson);
+  lines.push(fence, "");
 
   lines.push("## Prior context", "");
   if (record.request.history.length === 0) {
@@ -192,11 +209,5 @@ function formatRecordAsMarkdown(record: InteractionRecord): string {
 }
 
 function exportAsMarkdownFile(record: InteractionRecord): void {
-  const blob = new Blob([formatRecordAsMarkdown(record)], { type: "text/markdown" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${record.id}.md`;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(formatRecordAsMarkdown(record), "text/markdown", `${record.id}.md`);
 }

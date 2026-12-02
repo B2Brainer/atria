@@ -141,6 +141,40 @@ describe("InteractionDetailsPanel", () => {
     clickSpy.mockRestore();
   });
 
+  it("widens the parameters code fence when a parameter value contains backticks", async () => {
+    const record: InteractionRecord = {
+      ...markdownRecord(),
+      request: {
+        ...markdownRecord().request,
+        parameters: { note: "```escape attempt```" },
+      },
+    };
+    const capturedBlobs: Blob[] = [];
+    Object.assign(URL, {
+      createObjectURL: vi.fn((blob: Blob) => {
+        capturedBlobs.push(blob);
+        return "blob:mock-url";
+      }),
+      revokeObjectURL: vi.fn(),
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Markdown" }));
+
+    const exported = await capturedBlobs[0].text();
+    const fenceLines = exported.split("\n").filter((line) => /^`{3,}json$/.test(line));
+    expect(fenceLines.length).toBeGreaterThan(0);
+    const fenceLength = fenceLines[0].length - "json".length;
+    expect(fenceLength).toBeGreaterThan(3);
+    expect(exported).toContain("```escape attempt```");
+
+    clickSpy.mockRestore();
+  });
+
   it("reproduces a fenced code block and a math expression byte-for-byte (AC3)", async () => {
     const codeAndMath = "Here is code:\n\n```python\nprint('hi')\n```\n\nAnd math: $E = mc^2$.";
     const record: InteractionRecord = {
@@ -238,5 +272,17 @@ describe("InteractionDetailsPanel", () => {
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
 
     clickSpy.mockRestore();
+  });
+
+  it("owns its options under a listbox and dismisses on Escape after a mouse-opened trigger", () => {
+    const record = markdownRecord();
+
+    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    expect(screen.getByRole("listbox", { name: "Export format" })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });
