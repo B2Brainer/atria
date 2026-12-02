@@ -120,6 +120,71 @@ describe("ChatWorkspace", () => {
     expect(onSubmit).toHaveBeenCalledWith("hello", "openai", "gpt-4o-mini");
   });
 
+  it("sends via the visible send button, invoking the same submit handler as Enter (AC6)", () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={onSubmit}
+        onViewDetails={noop}
+      />,
+    );
+
+    const textarea = screen.getByPlaceholderText("Message Atria...");
+    fireEvent.change(textarea, { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith("hello", "openai", "gpt-4o-mini");
+  });
+
+  it("renders a Clean interaction chip only when the cycle has no records yet (AC6)", () => {
+    const { rerender } = render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+      />,
+    );
+    expect(screen.getByText("Clean interaction")).toBeInTheDocument();
+
+    rerender(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[
+          {
+            id: "rec-1",
+            cycle_id: "cycle-1",
+            sequence: 1,
+            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+            result: { output: "hello back", status: "success", metrics: null },
+            created_at: new Date().toISOString(),
+          },
+        ]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+      />,
+    );
+    expect(screen.queryByText("Clean interaction")).not.toBeInTheDocument();
+  });
+
   it("groups a cycle older than 7 days under 'Older', not 'Previous 7 Days'", async () => {
     const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000).toISOString();
     const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString();

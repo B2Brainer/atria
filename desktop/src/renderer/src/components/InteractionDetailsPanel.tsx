@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { IconChevronDown, IconClose } from "./icons";
 import MessageContent from "./MessageContent";
 import { downloadBlob, formatRecordAsMarkdown } from "../lib/export";
 import type { InteractionRecord } from "../../../shared/types";
@@ -16,8 +17,8 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
     <aside className="details-panel">
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <h2>Interaction details</h2>
-        <button type="button" onClick={onClose} aria-label="Close">
-          ×
+        <button type="button" className="btn" onClick={onClose} aria-label="Close">
+          <IconClose />
         </button>
       </div>
 
@@ -32,10 +33,24 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
       {record.result?.metrics && (
         <section>
           <h3>Metrics</h3>
-          <div>Duration: {record.result.metrics.duration.toFixed(2)} s</div>
-          <div>Input tokens: {record.result.metrics.input_tokens}</div>
-          <div>Output tokens: {record.result.metrics.output_tokens}</div>
-          <div>Cost: {record.result.metrics.cost}</div>
+          <div className="stat-tile-grid">
+            <div className="stat-tile">
+              <div className="stat-tile-label">Duration</div>
+              <div className="stat-tile-value">{record.result.metrics.duration.toFixed(2)} s</div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-tile-label">Input tokens</div>
+              <div className="stat-tile-value">{record.result.metrics.input_tokens}</div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-tile-label">Output tokens</div>
+              <div className="stat-tile-value">{record.result.metrics.output_tokens}</div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-tile-label">Cost</div>
+              <div className="stat-tile-value">{record.result.metrics.cost}</div>
+            </div>
+          </div>
         </section>
       )}
 
@@ -61,7 +76,11 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
       </section>
 
       <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-        <button type="button" onClick={() => navigator.clipboard.writeText(JSON.stringify(record))}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => navigator.clipboard.writeText(JSON.stringify(record))}
+        >
           Copy record
         </button>
         <div
@@ -72,11 +91,11 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
         >
           <button
             type="button"
-            className="export-selector-trigger"
+            className="export-selector-trigger btn"
             onClick={() => setExportMenuOpen((value) => !value)}
           >
             Export
-            <span aria-hidden="true"> ⌄</span>
+            <IconChevronDown />
           </button>
           {exportMenuOpen && (
             <div className="export-selector-popover" role="listbox" aria-label="Export format">

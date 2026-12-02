@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { IconChevronDown } from "./icons";
 import type { ModelDescriptor } from "../../../shared/types";
 
 interface Props {
@@ -51,12 +52,12 @@ export default function ModelSelector({ models, providerId, modelId, onSelect }:
     <div className="model-selector">
       <button
         type="button"
-        className="model-selector-trigger"
+        className="model-selector-trigger btn"
         onClick={() => setOpen((value) => !value)}
         disabled={models.length === 0}
       >
         {selected ? `${capitalize(selected.provider_id)} / ${selected.display_name}` : "Loading models…"}
-        <span aria-hidden="true"> ⌄</span>
+        <IconChevronDown />
       </button>
       {open && (
         <div className="model-selector-popover">
