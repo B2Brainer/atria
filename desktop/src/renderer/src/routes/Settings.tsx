@@ -56,11 +56,7 @@ export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
   return (
     <div className="settings-screen">
       <nav className="settings-nav">
-        <div
-          className="settings-back"
-          onClick={onBackToChat}
-          style={{ cursor: "pointer", marginBottom: 16, display: "flex", alignItems: "center", gap: 4 }}
-        >
+        <div className="settings-back" onClick={onBackToChat}>
           <IconBackArrow /> Back to chat
         </div>
         <div>Providers</div>

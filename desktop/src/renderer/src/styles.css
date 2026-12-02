@@ -528,6 +528,14 @@ body {
   padding: 24px;
 }
 
+.settings-back {
+  display: flex;
+  align-items: center;
+  gap: var(--atria-space-1);
+  margin-bottom: var(--atria-space-4);
+  cursor: pointer;
+}
+
 .provider-row {
   margin-bottom: var(--atria-space-3);
 }
