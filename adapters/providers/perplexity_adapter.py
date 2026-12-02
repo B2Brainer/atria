@@ -135,6 +135,23 @@ class PerplexityProviderAdapter(AIProviderPort):
             error = ProviderResponseError(
                 f"provider response usage data could not be parsed: {exc}"
             )
+        if error is None and (
+            not isinstance(input_tokens, int) or not isinstance(output_tokens, int)
+        ):
+            # A non-dict/missing-key usage is caught above; a token count
+            # present but of the WRONG TYPE (e.g. a string) would otherwise
+            # pass this far unnoticed, since nothing yet attempted to use it
+            # as a number — and the only place that previously did (the
+            # Decimal arithmetic below) is itself skipped whenever pricing is
+            # unavailable, which would let a malformed value through
+            # silently. isinstance, not bool(), is used because bool is an
+            # int subclass in Python and a true/false token count would be
+            # just as malformed.
+            error = ProviderResponseError(
+                "provider response usage data could not be parsed: "
+                f"expected int token counts, got {type(input_tokens).__name__}/"
+                f"{type(output_tokens).__name__}"
+            )
         if error is not None:
             raise error
 
@@ -146,20 +163,8 @@ class PerplexityProviderAdapter(AIProviderPort):
         if pricing is None:
             return None
 
-        error = None
-        cost = None
-        try:
-            input_price, output_price = pricing
-            cost = (input_tokens * input_price + output_tokens * output_price) / Decimal(
-                1_000_000
-            )
-        except TypeError as exc:
-            # Non-numeric token counts (arithmetic against a Decimal price).
-            error = ProviderResponseError(
-                f"provider response usage data could not be parsed: {exc}"
-            )
-        if error is not None:
-            raise error
+        input_price, output_price = pricing
+        cost = (input_tokens * input_price + output_tokens * output_price) / Decimal(1_000_000)
 
         return ExecutionMetrics(
             input_tokens=input_tokens,

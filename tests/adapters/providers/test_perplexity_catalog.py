@@ -4,7 +4,6 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from adapters.providers._openai_compatible import InsecureEndpointError
 from adapters.providers.perplexity_catalog import PerplexityCatalogClient, PerplexityCatalogError
 from core.interaction.models import ProviderConfiguration
 from core.ports.credentials import CredentialPort
@@ -226,6 +225,11 @@ def test_malformed_entry_exception_carries_no_chained_context():
 
 
 def test_list_models_raises_and_issues_no_request_for_a_non_https_models_endpoint():
+    # Raises PerplexityCatalogError -- NOT the underlying InsecureEndpointError
+    # -- so this failure stays inside the single exception family pricing_for()
+    # and api/handlers.py's list_models() depend on to degrade uniformly
+    # (never raise further) on ANY catalog failure, including a misconfigured
+    # endpoint.
     requests_seen = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -239,7 +243,22 @@ def test_list_models_raises_and_issues_no_request_for_a_non_https_models_endpoin
         client=_client(handler),
     )
 
-    with pytest.raises(InsecureEndpointError):
+    with pytest.raises(PerplexityCatalogError):
         client.list_models()
 
     assert requests_seen == []
+
+
+def test_pricing_for_degrades_to_none_rather_than_raising_on_a_non_https_models_endpoint():
+    # The regression this closes: InsecureEndpointError previously escaped
+    # pricing_for()'s try/except PerplexityCatalogError, so a misconfigured
+    # endpoint would raise mid-_derive_metrics and discard an already-
+    # successful chat completion's result entirely.
+    client = PerplexityCatalogClient(
+        _configurations(),
+        _FakeCredentialPort({"perplexity-key": "pplx-secret"}),
+        "http://provider.invalid/v1/models",
+        client=_client(lambda request: httpx.Response(200, json={"object": "list", "data": []})),
+    )
+
+    assert client.pricing_for("perplexity/glm-5.3") is None

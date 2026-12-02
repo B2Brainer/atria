@@ -228,6 +228,25 @@ def test_execute_raises_on_malformed_usage_even_when_the_model_is_unpriced():
         adapter.execute(_request(model_id="some-unpriced-model"))
 
 
+def test_execute_raises_on_non_integer_token_values_even_when_the_catalog_has_no_pricing():
+    # A `usage` dict with the right KEYS but wrong-typed VALUES used to pass
+    # the shape check unnoticed, since nothing validated the values until
+    # the pricing arithmetic -- the exact arithmetic that is itself skipped
+    # whenever the catalog has no price for the model.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=_success_payload(
+                usage={"prompt_tokens": "garbage", "completion_tokens": "also garbage"}
+            ),
+        )
+
+    adapter = _adapter(handler, catalog=_FakeCatalog())  # no pricing configured
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request(model_id="some-unpriced-model"))
+
+
 # AC4 -------------------------------------------------------------------
 
 

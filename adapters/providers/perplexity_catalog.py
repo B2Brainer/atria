@@ -21,7 +21,7 @@ import httpx
 from core.interaction.models import ProviderConfiguration
 from core.ports.credentials import CredentialPort
 
-from adapters.providers._openai_compatible import require_https_or_loopback
+from adapters.providers._openai_compatible import InsecureEndpointError, require_https_or_loopback
 
 DEFAULT_TIMEOUT = 30.0
 
@@ -75,22 +75,40 @@ class PerplexityCatalogClient:
         self._client = client if client is not None else httpx.Client()
 
     def list_models(self) -> list[CatalogModel]:
+        # Every error in this method is built INSIDE its except block but
+        # raised OUTSIDE it (below), and every one of them is a
+        # PerplexityCatalogError — never a bare KeyError/LookupError/
+        # InsecureEndpointError. A single exception family is what lets both
+        # this class's own callers (pricing_for()) and api/handlers.py's
+        # list_models() catch exactly `PerplexityCatalogError` and treat any
+        # catalog failure uniformly as "degrade, never raise further" — an
+        # endpoint misconfiguration (e.g. an http:// override) must degrade
+        # exactly like an unreachable/malformed catalog, not escape as a
+        # different exception type and break that contract.
+        error: PerplexityCatalogError | None = None
         try:
             configuration = self._providers["perplexity"]
         except KeyError:
-            raise PerplexityCatalogError(
-                "no ProviderConfiguration registered for 'perplexity'"
-            ) from None
+            error = PerplexityCatalogError("no ProviderConfiguration registered for 'perplexity'")
+        if error is not None:
+            raise error
 
         try:
             secret = self._credentials.get(configuration.credential_reference)
         except LookupError:
-            raise PerplexityCatalogError("no Perplexity credential is configured") from None
+            error = PerplexityCatalogError("no Perplexity credential is configured")
+        if error is not None:
+            raise error
 
-        # Same Bearer-credential-over-plaintext risk as the chat-completions
-        # adapter: enforced identically, before the secret is ever placed in
-        # a header.
-        require_https_or_loopback(self._models_endpoint, "perplexity")
+        try:
+            # Same Bearer-credential-over-plaintext risk as the
+            # chat-completions adapter: enforced identically, before the
+            # secret is ever placed in a header.
+            require_https_or_loopback(self._models_endpoint, "perplexity")
+        except InsecureEndpointError as exc:
+            error = PerplexityCatalogError(str(exc))
+        if error is not None:
+            raise error
 
         headers = {"Authorization": f"Bearer {secret}"}
         # Every error below is built INSIDE its except block but raised

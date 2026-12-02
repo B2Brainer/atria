@@ -180,6 +180,29 @@ def test_execute_raises_on_malformed_usage_even_when_the_model_is_unpriced():
         adapter.execute(_request(model_id="some-unpriced-model"))
 
 
+def test_execute_raises_on_non_integer_token_values_even_when_the_model_is_unpriced():
+    # A `usage` dict with the right KEYS but wrong-typed VALUES (e.g. a
+    # string instead of a number) used to pass the shape check unnoticed,
+    # since nothing validated the values until the pricing arithmetic -- the
+    # exact arithmetic that is itself skipped whenever pricing is
+    # unavailable. This proves the token VALUES, not just the dict's shape,
+    # are validated independent of pricing availability.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=_success_payload(
+                usage={"prompt_tokens": "garbage", "completion_tokens": "also garbage"}
+            ),
+        )
+
+    adapter = AIProviderAdapter(
+        _configurations(), _FakeCredentialPort({"openai-key": "sk-secret"}), client=_client(handler)
+    )
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request(model_id="some-unpriced-model"))
+
+
 def test_execute_leaves_metrics_none_when_the_requested_model_has_no_pricing_entry():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(

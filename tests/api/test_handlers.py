@@ -98,6 +98,22 @@ def test_list_models_omits_perplexity_when_the_live_catalog_fetch_fails(composit
     assert not any(m["provider_id"] == "perplexity" for m in models)
 
 
+def test_list_models_degrades_rather_than_raising_on_a_misconfigured_models_endpoint(
+    composition, handlers
+):
+    # Regression: the real PerplexityCatalogClient used against an http://
+    # models endpoint must raise PerplexityCatalogError (never the
+    # underlying InsecureEndpointError) so this handler's existing
+    # no-argument, always-succeeds contract holds even on misconfiguration.
+    composition.providers["perplexity"].endpoint = "http://provider.invalid/v1/chat/completions"
+    composition.perplexity_catalog._models_endpoint = "http://provider.invalid/v1/models"
+    handlers.set_credential("perplexity", "pplx-secret")
+
+    models = handlers.list_models()
+
+    assert not any(m["provider_id"] == "perplexity" for m in models)
+
+
 def test_composition_wires_real_adapters(composition):
     from adapters.credentials.fake import FakeCredentialAdapter
     from adapters.persistence.adapter import PersistenceAdapter
