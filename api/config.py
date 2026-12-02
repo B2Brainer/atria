@@ -30,7 +30,19 @@ _DEFAULT_ENDPOINTS: dict[str, str] = {
     "openai": "https://api.openai.com/v1/chat/completions",
     "anthropic": "https://api.anthropic.com/v1/messages",
     "google": "https://generativelanguage.googleapis.com/v1beta/models",
+    "perplexity": "https://api.perplexity.ai/orchestrator/v1/chat/completions",
 }
+
+# Perplexity's live model catalog is a separate endpoint from its chat-
+# completions endpoint (unlike the other providers above, which have no
+# catalog endpoint at all); it gets its own override variable, following the
+# same one-override-per-endpoint convention as _DEFAULT_ENDPOINTS.
+_PERPLEXITY_MODELS_ENDPOINT_ENV = "ATRIA_PROVIDER_PERPLEXITY_MODELS_ENDPOINT"
+_DEFAULT_PERPLEXITY_MODELS_ENDPOINT = "https://api.perplexity.ai/orchestrator/v1/models"
+
+
+def perplexity_models_endpoint() -> str:
+    return os.environ.get(_PERPLEXITY_MODELS_ENDPOINT_ENV, _DEFAULT_PERPLEXITY_MODELS_ENDPOINT)
 
 
 def credential_reference(provider_id: str) -> str:

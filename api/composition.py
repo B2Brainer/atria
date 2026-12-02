@@ -6,6 +6,17 @@ instance are constructed once; ``InteractionManagement`` is constructed per
 active ``cycle_id`` as needed, not bound to one cycle for the process
 lifetime. ``InteractionManagement``'s own constructor/signature is unchanged
 from Increments 2-4.
+
+Expansion 05 (Perplexity Integration) adds a second, additive
+``AIProviderPort`` adapter (``PerplexityProviderAdapter``) alongside the
+existing OpenAI-only ``AIProviderAdapter``. ``self.provider_adapter`` stays
+exactly what it was (the OpenAI adapter) so existing callers/tests that read
+or override it are unaffected; ``_ProviderRouter`` is the thing actually
+wired into ``InteractionManagement``, dispatching each request to
+``self.perplexity_adapter`` when ``provider_id == "perplexity"`` and to
+``self.provider_adapter`` otherwise — read live off ``self`` on every call,
+so a test that swaps ``composition.provider_adapter`` for a fake before
+calling ``initiate()`` still takes effect.
 """
 
 from __future__ import annotations
@@ -16,11 +27,27 @@ from adapters.credentials.fake import FakeCredentialAdapter
 from adapters.credentials.select import real_credential_adapter
 from adapters.persistence.adapter import PersistenceAdapter
 from adapters.providers.adapter import AIProviderAdapter
+from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
+from adapters.providers.perplexity_catalog import PerplexityCatalogClient
+from core.interaction.models import InteractionRequest, InteractionResult
 from core.interaction.operations import InteractionManagement
 from core.ports.credentials import CredentialPort
+from core.ports.provider import AIProviderPort
 from core.records.operations import InteractionRecordManagement
 
 from api import config
+
+
+class _ProviderRouter(AIProviderPort):
+    """Dispatches to Composition's current provider_adapter/perplexity_adapter by provider_id."""
+
+    def __init__(self, composition: Composition) -> None:
+        self._composition = composition
+
+    def execute(self, request: InteractionRequest) -> InteractionResult:
+        if request.provider_id == "perplexity":
+            return self._composition.perplexity_adapter.execute(request)
+        return self._composition.provider_adapter.execute(request)
 
 
 class Composition:
@@ -29,6 +56,12 @@ class Composition:
         self.credentials = credentials if credentials is not None else self._default_credentials()
         self.persistence = PersistenceAdapter(config.db_path())
         self.provider_adapter = AIProviderAdapter(self.providers, self.credentials)
+        self.perplexity_catalog = PerplexityCatalogClient(
+            self.providers, self.credentials, config.perplexity_models_endpoint()
+        )
+        self.perplexity_adapter = PerplexityProviderAdapter(
+            self.providers, self.credentials, self.perplexity_catalog
+        )
         self.records = InteractionRecordManagement(self.persistence)
 
     @staticmethod
@@ -43,7 +76,7 @@ class Composition:
         # avoids any shared mutable state between concurrently open cycles.
         return InteractionManagement(
             cycle_id,
-            self.provider_adapter,
+            _ProviderRouter(self),
             self.credentials,
             self.records,
             self.providers,

@@ -27,7 +27,7 @@ describe("Settings", () => {
 
     render(<Settings onBackToChat={() => {}} />);
 
-    expect(await screen.findAllByText("Configured")).toHaveLength(3);
+    expect(await screen.findAllByText("Configured")).toHaveLength(4);
     expect(screen.queryByText("Connected")).not.toBeInTheDocument();
   });
 
@@ -40,8 +40,8 @@ describe("Settings", () => {
 
     render(<Settings onBackToChat={() => {}} />);
 
-    expect(await screen.findAllByText("Not configured")).toHaveLength(3);
-    expect(screen.getAllByText("Save key")).toHaveLength(3);
+    expect(await screen.findAllByText("Not configured")).toHaveLength(4);
+    expect(screen.getAllByText("Save key")).toHaveLength(4);
   });
 
   it("submitting a credential calls setCredential and never displays the secret back", async () => {
@@ -134,5 +134,29 @@ describe("Settings", () => {
     fireEvent.click(removeButton);
 
     await waitFor(() => expect(atria.removeCredential).toHaveBeenCalledWith("anthropic"));
+  });
+
+  it("a Perplexity credential can be saved through the same generic row flow (Expansion 05 AC12)", async () => {
+    vi.mocked(atria.getCredentialStatus).mockResolvedValue({
+      configured: false,
+      status: "not_configured",
+      masked_preview: null,
+    });
+    vi.mocked(atria.setCredential).mockResolvedValue({ success: true });
+
+    render(<Settings onBackToChat={() => {}} />);
+    await screen.findAllByText("Not configured");
+
+    expect(screen.getByText("perplexity")).toBeInTheDocument();
+    const inputs = screen.getAllByPlaceholderText("Paste API key");
+    const saveButtons = screen.getAllByText("Save key");
+    const perplexityIndex = 3; // PROVIDERS = ["anthropic", "openai", "google", "perplexity"]
+
+    fireEvent.change(inputs[perplexityIndex], { target: { value: "pplx-secret" } });
+    fireEvent.click(saveButtons[perplexityIndex]);
+
+    await waitFor(() =>
+      expect(atria.setCredential).toHaveBeenCalledWith("perplexity", "pplx-secret"),
+    );
   });
 });

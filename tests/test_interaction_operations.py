@@ -233,6 +233,113 @@ def test_switching_provider_and_model_mid_cycle_preserves_history_and_records_th
     assert stored_second.request.model_id == "gpt-4o-mini"
 
 
+_THREE_PROVIDERS = {
+    **_TWO_PROVIDERS,
+    "perplexity": ProviderConfiguration(
+        provider_id="perplexity",
+        endpoint="https://example.invalid/orchestrator/v1/chat/completions",
+        credential_reference="perplexity",
+    ),
+}
+
+
+def test_switching_openai_perplexity_openai_mid_cycle_preserves_history_and_records_each_switch():
+    # Expansion 05 AC15: contextual continuity when switching from OpenAI to
+    # Perplexity and back to OpenAI within one AIUsageCycle. At this layer,
+    # InteractionManagement is already provider-agnostic (it takes a single
+    # AIProviderPort and applies the CURRENT request's provider_id/model_id
+    # independently each call) -- this test locks in that existing behavior
+    # across an actual three-step OpenAI/Perplexity/OpenAI switch rather than
+    # building new mechanism.
+    provider = FakeAIProviderPort(InteractionResult(output="answer", status="success"))
+    credentials = FakeCredentialPort()
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    interaction = InteractionManagement(cycle_id, provider, credentials, records, _THREE_PROVIDERS)
+
+    first = interaction.initiate(
+        InteractionRequest(input="first", provider_id="openai", model_id="gpt-4o-mini")
+    )
+    second = interaction.initiate(
+        InteractionRequest(
+            input="second", provider_id="perplexity", model_id="perplexity/glm-5.3"
+        )
+    )
+    third = interaction.initiate(
+        InteractionRequest(input="third", provider_id="openai", model_id="gpt-4o-mini")
+    )
+
+    second_request, third_request = provider.received_requests[1], provider.received_requests[2]
+    assert [turn.input for turn in second_request.history] == ["first"]
+    assert [turn.input for turn in third_request.history] == ["first", "second"]
+
+    stored_first, stored_second, stored_third = (
+        records.get(first.id),
+        records.get(second.id),
+        records.get(third.id),
+    )
+    assert stored_first.request.provider_id == "openai"
+    assert stored_second.request.provider_id == "perplexity"
+    assert stored_second.request.model_id == "perplexity/glm-5.3"
+    assert stored_third.request.provider_id == "openai"
+
+
+def test_first_interaction_in_a_cycle_through_perplexity_carries_no_inherited_history():
+    # Expansion 05 AC14: Clean Interaction through Perplexity is identical to
+    # the existing OpenAI-only Clean Interaction behavior -- no provider-
+    # specific code exists in _prepare_clean_interaction, and none should be
+    # added.
+    provider = FakeAIProviderPort(InteractionResult(output="ok", status="success"))
+    credentials = FakeCredentialPort()
+    records = InteractionRecordManagement(FakePersistencePort())
+    interaction = InteractionManagement(uuid4(), provider, credentials, records, _THREE_PROVIDERS)
+
+    interaction.initiate(
+        InteractionRequest(input="hi", provider_id="perplexity", model_id="perplexity/glm-5.3")
+    )
+
+    assert provider.received_requests[0].history == []
+
+
+def test_initiate_through_a_real_perplexity_adapter_records_the_selected_model_accurately():
+    # Expansion 05 AC13 (non-network path): end-to-end selection/execution
+    # through the real PerplexityProviderAdapter (mocked HTTP transport, no
+    # live network) wired into InteractionManagement, proving the assembled
+    # InteractionRecord accurately carries provider_id="perplexity" and the
+    # exact selected model_id end to end, not just at the fake-provider layer.
+    import httpx
+    from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
+
+    class _FakeCatalog:
+        def pricing_for(self, model_id):
+            return None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "hi from perplexity"}}]}
+        )
+
+    adapter = PerplexityProviderAdapter(
+        _THREE_PROVIDERS,
+        FakeCredentialPort(),
+        _FakeCatalog(),
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    records = InteractionRecordManagement(FakePersistencePort())
+    interaction = InteractionManagement(
+        uuid4(), adapter, FakeCredentialPort(), records, _THREE_PROVIDERS
+    )
+
+    record = interaction.initiate(
+        InteractionRequest(input="hi", provider_id="perplexity", model_id="perplexity/glm-5.3")
+    )
+
+    assert record.request.provider_id == "perplexity"
+    assert record.request.model_id == "perplexity/glm-5.3"
+    assert record.result.output == "hi from perplexity"
+
+
 def test_initiate_raises_before_invoking_the_provider_when_provider_id_is_unconfigured():
     call_log: list[str] = []
     provider = FakeAIProviderPort(InteractionResult(output="ok", status="success"), call_log)

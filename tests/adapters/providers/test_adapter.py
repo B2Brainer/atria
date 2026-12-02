@@ -165,6 +165,61 @@ def test_execute_raises_when_usage_data_is_malformed_instead_of_merely_missing()
         adapter.execute(_request())
 
 
+def test_execute_raises_on_malformed_usage_even_when_the_model_is_unpriced():
+    # Usage shape is validated BEFORE pricing availability is checked, so an
+    # unpriced model can never mask malformed usage data by returning None
+    # before the parse is ever attempted.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_success_payload(usage="not an object"))
+
+    adapter = AIProviderAdapter(
+        _configurations(), _FakeCredentialPort({"openai-key": "sk-secret"}), client=_client(handler)
+    )
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request(model_id="some-unpriced-model"))
+
+
+def test_execute_raises_on_non_integer_token_values_even_when_the_model_is_unpriced():
+    # A `usage` dict with the right KEYS but wrong-typed VALUES (e.g. a
+    # string instead of a number) used to pass the shape check unnoticed,
+    # since nothing validated the values until the pricing arithmetic -- the
+    # exact arithmetic that is itself skipped whenever pricing is
+    # unavailable. This proves the token VALUES, not just the dict's shape,
+    # are validated independent of pricing availability.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=_success_payload(
+                usage={"prompt_tokens": "garbage", "completion_tokens": "also garbage"}
+            ),
+        )
+
+    adapter = AIProviderAdapter(
+        _configurations(), _FakeCredentialPort({"openai-key": "sk-secret"}), client=_client(handler)
+    )
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request(model_id="some-unpriced-model"))
+
+
+def test_execute_raises_on_boolean_token_values_for_a_priced_model():
+    # bool is an int subclass in Python, so isinstance(True, int) is True --
+    # a naive isinstance(x, int) check would accept a boolean token count as
+    # if it were a real one and silently compute fabricated metrics.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=_success_payload(usage={"prompt_tokens": True, "completion_tokens": False})
+        )
+
+    adapter = AIProviderAdapter(
+        _configurations(), _FakeCredentialPort({"openai-key": "sk-secret"}), client=_client(handler)
+    )
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request())
+
+
 def test_execute_leaves_metrics_none_when_the_requested_model_has_no_pricing_entry():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
