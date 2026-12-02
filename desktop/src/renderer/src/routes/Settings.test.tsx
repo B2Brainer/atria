@@ -136,6 +136,37 @@ describe("Settings", () => {
     await waitFor(() => expect(atria.removeCredential).toHaveBeenCalledWith("anthropic"));
   });
 
+  it("renders each provider row with the shared .card convention (AC12)", async () => {
+    vi.mocked(atria.getCredentialStatus).mockResolvedValue({
+      configured: false,
+      status: "not_configured",
+      masked_preview: null,
+    });
+
+    render(<Settings onBackToChat={() => {}} />);
+
+    const rows = await screen.findAllByText(/anthropic|openai|google|perplexity/i);
+    const providerRows = rows.filter((el) => el.tagName === "STRONG");
+    expect(providerRows).toHaveLength(4);
+    for (const row of providerRows) {
+      expect(row.closest(".card")).toBeInTheDocument();
+    }
+  });
+
+  it("renders no Preferences UI (AC11)", async () => {
+    vi.mocked(atria.getCredentialStatus).mockResolvedValue({
+      configured: false,
+      status: "not_configured",
+      masked_preview: null,
+    });
+
+    render(<Settings onBackToChat={() => {}} />);
+    await screen.findAllByText("Not configured");
+
+    expect(screen.queryByText("Preferences")).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
   it("a Perplexity credential can be saved through the same generic row flow (Expansion 05 AC12)", async () => {
     vi.mocked(atria.getCredentialStatus).mockResolvedValue({
       configured: false,

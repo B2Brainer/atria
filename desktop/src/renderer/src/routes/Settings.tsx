@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { atria } from "../api";
+import { IconBackArrow } from "../components/icons";
 import type { CredentialStatus } from "../../../shared/types";
 
 const PROVIDERS = ["anthropic", "openai", "google", "perplexity"] as const;
@@ -55,11 +56,14 @@ export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
   return (
     <div className="settings-screen">
       <nav className="settings-nav">
-        <div onClick={onBackToChat} style={{ cursor: "pointer", marginBottom: 16 }}>
-          ← Back to chat
+        <div
+          className="settings-back"
+          onClick={onBackToChat}
+          style={{ cursor: "pointer", marginBottom: 16, display: "flex", alignItems: "center", gap: 4 }}
+        >
+          <IconBackArrow /> Back to chat
         </div>
         <div>Providers</div>
-        <div>Preferences</div>
       </nav>
       <div className="settings-content">
         {error && <div className="error-banner">{error}</div>}
@@ -67,7 +71,7 @@ export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
         {PROVIDERS.map((providerId) => {
           const status = statuses[providerId];
           return (
-            <div className="provider-row" key={providerId}>
+            <div className="provider-row card" key={providerId}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <strong>{providerId}</strong>
                 {status && (
@@ -83,11 +87,12 @@ export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
                   <input value={status.masked_preview ?? ""} readOnly />
                   <button
                     type="button"
+                    className="btn"
                     onClick={() => setEditing((prev) => ({ ...prev, [providerId]: true }))}
                   >
                     Replace
                   </button>
-                  <button type="button" onClick={() => handleRemove(providerId)}>
+                  <button type="button" className="btn btn-danger" onClick={() => handleRemove(providerId)}>
                     Remove
                   </button>
                 </div>
@@ -101,12 +106,13 @@ export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
                       setDrafts((prev) => ({ ...prev, [providerId]: event.target.value }))
                     }
                   />
-                  <button type="button" onClick={() => handleSave(providerId)}>
+                  <button type="button" className="btn btn-primary" onClick={() => handleSave(providerId)}>
                     Save key
                   </button>
                   {status?.configured && (
                     <button
                       type="button"
+                      className="btn"
                       onClick={() => setEditing((prev) => ({ ...prev, [providerId]: false }))}
                     >
                       Cancel

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { atria } from "../api";
 import MessageContent from "../components/MessageContent";
 import ModelSelector from "../components/ModelSelector";
+import { IconChevronDown, IconGear, IconPlus, IconSend } from "../components/icons";
 import { downloadBlob, formatCycleAsJson, formatCycleAsMarkdown } from "../lib/export";
 import type { InteractionRecord, ModelDescriptor } from "../../../shared/types";
 
@@ -143,8 +144,9 @@ export default function ChatWorkspace({
     <>
       <aside className="sidebar">
         <h1>Atria</h1>
-        <button className="new-interaction-button" onClick={onNewInteraction} type="button">
-          + New interaction
+        <button className="new-interaction-button btn btn-primary" onClick={onNewInteraction} type="button">
+          <IconPlus />
+          New interaction
         </button>
         {(["Today", "Yesterday", "Previous 7 Days", "Older"] as const).map((label) =>
           grouped[label].length > 0 ? (
@@ -172,7 +174,7 @@ export default function ChatWorkspace({
                         setExportMenuCycleId((current) => (current === entry.cycleId ? null : entry.cycleId))
                       }
                     >
-                      <span aria-hidden="true">⌄</span>
+                      <IconChevronDown />
                     </button>
                     {exportMenuCycleId === entry.cycleId && (
                       <div className="export-selector-popover" role="listbox" aria-label="Export format">
@@ -215,7 +217,7 @@ export default function ChatWorkspace({
           ) : null,
         )}
         <div className="settings-link" onClick={onOpenSettings}>
-          ⚙ Settings
+          <IconGear /> Settings
         </div>
       </aside>
       <main className="main-panel">
@@ -257,18 +259,34 @@ export default function ChatWorkspace({
           ))}
         </div>
         <div className="composer">
-          <textarea
-            rows={2}
-            placeholder="Message Atria..."
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void handleSend();
-              }
-            }}
-          />
+          <div className="composer-card">
+            <textarea
+              rows={2}
+              placeholder="Message Atria..."
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void handleSend();
+                }
+              }}
+            />
+            <div className="composer-footer">
+              {records.length === 0 && (
+                <span className="clean-interaction-chip">Clean interaction</span>
+              )}
+              <button
+                type="button"
+                className="composer-send-button"
+                aria-label="Send"
+                disabled={!input.trim() || sending || !modelId}
+                onClick={() => void handleSend()}
+              >
+                <IconSend />
+              </button>
+            </div>
+          </div>
         </div>
       </main>
     </>

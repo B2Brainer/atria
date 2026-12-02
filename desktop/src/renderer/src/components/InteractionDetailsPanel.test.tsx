@@ -39,6 +39,27 @@ describe("InteractionDetailsPanel", () => {
     expect(screen.getByText("4").tagName).toBe("STRONG");
   });
 
+  it("renders the four metrics inside .stat-tile elements with unchanged values (AC8)", () => {
+    render(<InteractionDetailsPanel record={markdownRecord()} onClose={() => {}} />);
+
+    expect(screen.getByText("Duration").closest(".stat-tile")).toBeInTheDocument();
+    expect(screen.getByText("1.23 s").closest(".stat-tile")).toBeInTheDocument();
+    expect(screen.getByText("Input tokens").closest(".stat-tile")).toBeInTheDocument();
+    expect(screen.getByText("3").closest(".stat-tile")).toBeInTheDocument();
+    expect(screen.getByText("Output tokens").closest(".stat-tile")).toBeInTheDocument();
+    expect(screen.getByText("5").closest(".stat-tile")).toBeInTheDocument();
+    expect(screen.getByText("Cost").closest(".stat-tile")).toBeInTheDocument();
+    expect(screen.getByText("0.01").closest(".stat-tile")).toBeInTheDocument();
+  });
+
+  it("renders no delete/remove-record control (AC9)", () => {
+    render(<InteractionDetailsPanel record={markdownRecord()} onClose={() => {}} />);
+
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /remove/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/delete/i)).not.toBeInTheDocument();
+  });
+
   it("copies the unmodified record JSON, independent of Markdown rendering (AC7)", () => {
     const writeText = vi.fn();
     Object.assign(navigator, { clipboard: { writeText } });

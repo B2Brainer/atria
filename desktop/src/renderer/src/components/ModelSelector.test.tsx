@@ -22,6 +22,14 @@ describe("ModelSelector", () => {
     expect(screen.getByRole("button")).toHaveTextContent("Openai / GPT-4o mini");
   });
 
+  it("applies the shared .btn convention to the trigger (AC3)", () => {
+    render(
+      <ModelSelector models={MODELS} providerId="openai" modelId="gpt-4o-mini" onSelect={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("button")).toHaveClass("btn");
+  });
+
   it("opens to a provider-grouped, scrollable list marking the current selection", () => {
     render(
       <ModelSelector models={MODELS} providerId="openai" modelId="gpt-4o-mini" onSelect={vi.fn()} />,
