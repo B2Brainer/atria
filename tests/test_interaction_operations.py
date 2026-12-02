@@ -221,6 +221,9 @@ def test_switching_provider_and_model_mid_cycle_preserves_history_and_records_th
     assert len(second_request.history) == 1
     assert second_request.history[0].input == "first"
     assert second_request.history[0].output == "first answer"
+    # InteractionTurn structurally carries only input/output -- no
+    # provider_id/model_id field exists for a history turn to leak through.
+    assert set(type(second_request.history[0]).model_fields) == {"input", "output"}
 
     stored_first = records.get(first.id)
     stored_second = records.get(second.id)

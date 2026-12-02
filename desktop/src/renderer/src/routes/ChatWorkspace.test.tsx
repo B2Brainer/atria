@@ -171,4 +171,35 @@ describe("ChatWorkspace", () => {
     expect(screen.getByRole("button", { name: /GPT-4o(?! mini)/ })).toBeInTheDocument();
     expect(onOpenSettings).not.toHaveBeenCalled();
   });
+
+  it("sends the selected provider/model, not the catalog's first entry, after switching", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const TWO_MODELS = [
+      { provider_id: "openai", model_id: "gpt-4o-mini", display_name: "GPT-4o mini", context_window: null },
+      { provider_id: "anthropic", model_id: "claude-sonnet", display_name: "Claude Sonnet", context_window: null },
+    ];
+
+    render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={TWO_MODELS}
+        records={[]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={onSubmit}
+        onViewDetails={noop}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /GPT-4o mini/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Claude Sonnet" }));
+
+    const textarea = screen.getByPlaceholderText("Message Atria...");
+    fireEvent.change(textarea, { target: { value: "hello" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(onSubmit).toHaveBeenCalledWith("hello", "anthropic", "claude-sonnet");
+  });
 });

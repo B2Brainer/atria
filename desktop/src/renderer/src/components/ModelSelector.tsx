@@ -30,7 +30,8 @@ export default function ModelSelector({ models, providerId, modelId, onSelect }:
       ? models.filter(
           (model) =>
             model.display_name.toLowerCase().includes(term) ||
-            model.provider_id.toLowerCase().includes(term),
+            model.provider_id.toLowerCase().includes(term) ||
+            model.model_id.toLowerCase().includes(term),
         )
       : models;
 
@@ -65,6 +66,9 @@ export default function ModelSelector({ models, providerId, modelId, onSelect }:
             placeholder="Search models..."
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closePopover();
+            }}
             autoFocus
           />
           <div className="model-selector-list" role="listbox">
@@ -74,15 +78,25 @@ export default function ModelSelector({ models, providerId, modelId, onSelect }:
                 {groupModels.map((model) => {
                   const isSelected =
                     model.provider_id === providerId && model.model_id === modelId;
+                  const choose = () => {
+                    onSelect(model.provider_id, model.model_id);
+                    closePopover();
+                  };
                   return (
                     <div
                       key={`${model.provider_id}:${model.model_id}`}
                       className={`model-selector-row${isSelected ? " selected" : ""}`}
                       role="option"
                       aria-selected={isSelected}
-                      onClick={() => {
-                        onSelect(model.provider_id, model.model_id);
-                        closePopover();
+                      tabIndex={0}
+                      onClick={choose}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          choose();
+                        } else if (event.key === "Escape") {
+                          closePopover();
+                        }
                       }}
                     >
                       {model.display_name}
