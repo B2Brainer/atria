@@ -38,6 +38,13 @@ export interface InteractionRecord {
   created_at: string;
 }
 
+export interface ModelDescriptor {
+  provider_id: string;
+  model_id: string;
+  display_name: string;
+  context_window: number | null;
+}
+
 export type CredentialStatusValue = "configured" | "not_configured";
 
 export interface CredentialStatus {
@@ -57,6 +64,7 @@ export interface AtriaBridge {
   get(recordId: string): Promise<InteractionRecord>;
   listByCycle(cycleId: string): Promise<InteractionRecord[]>;
   listCycles(): Promise<string[]>;
+  listModels(): Promise<ModelDescriptor[]>;
   setCredential(providerId: string, secret: string): Promise<SuccessOutcome>;
   getCredentialStatus(providerId: string): Promise<CredentialStatus>;
   removeCredential(providerId: string): Promise<SuccessOutcome>;

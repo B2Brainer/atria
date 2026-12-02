@@ -4,7 +4,7 @@ import { atria } from "./api";
 import InteractionDetailsPanel from "./components/InteractionDetailsPanel";
 import ChatWorkspace from "./routes/ChatWorkspace";
 import Settings from "./routes/Settings";
-import type { InteractionRecord } from "../../shared/types";
+import type { InteractionRecord, ModelDescriptor } from "../../shared/types";
 
 type Route = "chat" | "settings";
 
@@ -13,12 +13,21 @@ export default function App() {
   const [cycles, setCycles] = useState<string[]>([]);
   const [activeCycleId, setActiveCycleId] = useState<string>(() => crypto.randomUUID());
   const [records, setRecords] = useState<InteractionRecord[]>([]);
+  const [models, setModels] = useState<ModelDescriptor[]>([]);
   const [detailsRecordId, setDetailsRecordId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refreshCycles = useCallback(async () => {
     try {
       setCycles(await atria.listCycles());
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, []);
+
+  const refreshModels = useCallback(async () => {
+    try {
+      setModels(await atria.listModels());
     } catch (err) {
       setError((err as Error).message);
     }
@@ -35,6 +44,10 @@ export default function App() {
   useEffect(() => {
     void refreshCycles();
   }, [refreshCycles]);
+
+  useEffect(() => {
+    void refreshModels();
+  }, [refreshModels]);
 
   useEffect(() => {
     void refreshRecords(activeCycleId);
@@ -81,6 +94,7 @@ export default function App() {
           cycles={cycles}
           activeCycleId={activeCycleId}
           records={records}
+          models={models}
           onNewInteraction={handleNewInteraction}
           onSelectCycle={handleSelectCycle}
           onOpenSettings={() => setRoute("settings")}

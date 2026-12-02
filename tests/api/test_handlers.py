@@ -10,7 +10,7 @@ from core.interaction.models import ExecutionMetrics, InteractionResult
 from tests.fakes import FakeAIProviderPort
 
 
-def test_dispatch_table_covers_exactly_the_seven_operations(handlers):
+def test_dispatch_table_covers_exactly_the_established_operations(handlers):
     # A literal expected set, independent of OPERATIONS: comparing against
     # OPERATIONS itself would be true by construction of dispatch_table and
     # would never catch an accidental addition/removal to OPERATIONS.
@@ -19,6 +19,7 @@ def test_dispatch_table_covers_exactly_the_seven_operations(handlers):
         "get",
         "list_by_cycle",
         "list_cycles",
+        "list_models",
         "set_credential",
         "get_credential_status",
         "remove_credential",
@@ -28,6 +29,16 @@ def test_dispatch_table_covers_exactly_the_seven_operations(handlers):
 
     assert set(table.keys()) == expected
     assert all(callable(fn) for fn in table.values())
+
+
+def test_list_models_returns_the_available_catalog(handlers):
+    import json
+
+    from adapters.providers.catalog import AVAILABLE_MODELS
+
+    models = handlers.list_models()
+
+    assert models == [json.loads(model.model_dump_json()) for model in AVAILABLE_MODELS]
 
 
 def test_composition_wires_real_adapters(composition):

@@ -188,6 +188,51 @@ def test_interleaved_cycles_each_keep_only_their_own_accumulated_history():
     assert [turn.input for turn in b2_request.history] == ["b1"]
 
 
+_TWO_PROVIDERS = {
+    **_PROVIDERS,
+    "openai": ProviderConfiguration(
+        provider_id="openai",
+        endpoint="https://example.invalid/v1/chat",
+        credential_reference="openai",
+    ),
+}
+
+
+def test_switching_provider_and_model_mid_cycle_preserves_history_and_records_the_switch():
+    # AI Model Selection increment, AC7: _prepare_clean_interaction() already
+    # discards each prior turn's provider_id/model_id, and _select_provider()
+    # applies only the CURRENT request's provider_id/model_id — this test
+    # locks in that existing behavior across an actual mid-cycle switch.
+    provider = FakeAIProviderPort(InteractionResult(output="first answer", status="success"))
+    credentials = FakeCredentialPort()
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    interaction = InteractionManagement(cycle_id, provider, credentials, records, _TWO_PROVIDERS)
+
+    first = interaction.initiate(
+        InteractionRequest(input="first", provider_id="anthropic", model_id="claude")
+    )
+    second = interaction.initiate(
+        InteractionRequest(input="second", provider_id="openai", model_id="gpt-4o-mini")
+    )
+
+    second_request = provider.received_requests[1]
+    assert len(second_request.history) == 1
+    assert second_request.history[0].input == "first"
+    assert second_request.history[0].output == "first answer"
+    # InteractionTurn structurally carries only input/output -- no
+    # provider_id/model_id field exists for a history turn to leak through.
+    assert set(type(second_request.history[0]).model_fields) == {"input", "output"}
+
+    stored_first = records.get(first.id)
+    stored_second = records.get(second.id)
+    assert stored_first.request.provider_id == "anthropic"
+    assert stored_first.request.model_id == "claude"
+    assert stored_second.request.provider_id == "openai"
+    assert stored_second.request.model_id == "gpt-4o-mini"
+
+
 def test_initiate_raises_before_invoking_the_provider_when_provider_id_is_unconfigured():
     call_log: list[str] = []
     provider = FakeAIProviderPort(InteractionResult(output="ok", status="success"), call_log)

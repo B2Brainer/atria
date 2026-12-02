@@ -4,6 +4,7 @@ import type {
   CredentialStatus,
   InteractionRecord,
   InteractionRequest,
+  ModelDescriptor,
   SuccessOutcome,
 } from "../../shared/types";
 
@@ -14,6 +15,7 @@ export const atria = {
   listByCycle: (cycleId: string): Promise<InteractionRecord[]> =>
     window.atria.listByCycle(cycleId),
   listCycles: (): Promise<string[]> => window.atria.listCycles(),
+  listModels: (): Promise<ModelDescriptor[]> => window.atria.listModels(),
   setCredential: (providerId: string, secret: string): Promise<SuccessOutcome> =>
     window.atria.setCredential(providerId, secret),
   getCredentialStatus: (providerId: string): Promise<CredentialStatus> =>

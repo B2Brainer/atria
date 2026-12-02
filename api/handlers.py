@@ -1,4 +1,4 @@
-"""The seven operations `api/` exposes over the JSON-RPC transport.
+"""The eight operations `api/` exposes over the JSON-RPC transport.
 
 Per Increment 5 Scope/Expected Behavior: `initiate`, `get`, `list_by_cycle`,
 and `list_cycles` delegate to the established `core/` operations without
@@ -6,7 +6,10 @@ altering their input/output shape (beyond `initiate`'s added `cycle_id`
 sibling parameter). `set_credential`, `get_credential_status`, and
 `remove_credential` are thin wrappers around the already-established
 `CredentialPort` (`store()`/`get()`/`delete()`) — no new `core/ports/`
-contract is introduced to support them. Every handler returns a JSON-safe
+contract is introduced to support them. `list_models` (added in the AI
+Model Selection increment) is a thin, static, non-credentialed read over
+`adapters/providers/catalog.py`'s `AVAILABLE_MODELS`, also with no new
+`core/ports/` contract. Every handler returns a JSON-safe
 dict (via Pydantic's own `model_dump_json()`, round-tripped through
 `json.loads()` to preserve `Decimal`/`UUID`/`datetime` fidelity exactly as
 `adapters/persistence/adapter.py` already does) or raises — callers never see
@@ -26,6 +29,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from adapters.providers.catalog import AVAILABLE_MODELS
 from core.interaction.models import InteractionRequest
 
 if TYPE_CHECKING:
@@ -71,6 +75,12 @@ class Handlers:
     def list_cycles(self) -> list[str]:
         return [str(cycle_id) for cycle_id in self._composition.records.list_cycles()]
 
+    def list_models(self) -> list[dict]:
+        # Static, non-credentialed catalog read: no core/ports/ contract is
+        # needed for it, the same way AVAILABLE_MODELS itself needs no
+        # composition-root wiring beyond this import.
+        return [_to_json(model) for model in AVAILABLE_MODELS]
+
     def set_credential(self, provider_id: str, secret: str) -> dict:
         reference = self._provider_credential_reference(provider_id)
         self._composition.credentials.store(reference, secret)
@@ -104,6 +114,7 @@ OPERATIONS = (
     "get",
     "list_by_cycle",
     "list_cycles",
+    "list_models",
     "set_credential",
     "get_credential_status",
     "remove_credential",

@@ -1,4 +1,4 @@
-// Acceptance criterion 17: the preload script exposes only the seven
+// Acceptance criterion 17: the preload script exposes only the established
 // operations to the renderer's global scope.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("preload bridge", () => {
-  it("exposes exactly the seven established operations on window.atria", async () => {
+  it("exposes exactly the established operations on window.atria", async () => {
     await import("./index");
 
     expect(exposeInMainWorld).toHaveBeenCalledTimes(1);
@@ -29,6 +29,7 @@ describe("preload bridge", () => {
         "get",
         "listByCycle",
         "listCycles",
+        "listModels",
         "setCredential",
         "getCredentialStatus",
         "removeCredential",

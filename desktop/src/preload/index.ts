@@ -10,6 +10,7 @@ import type {
   CredentialStatus,
   InteractionRecord,
   InteractionRequest,
+  ModelDescriptor,
   SuccessOutcome,
 } from "../shared/types";
 
@@ -21,6 +22,7 @@ const bridge: AtriaBridge = {
   listByCycle: (cycleId: string) =>
     ipcRenderer.invoke(CHANNELS.listByCycle, cycleId) as Promise<InteractionRecord[]>,
   listCycles: () => ipcRenderer.invoke(CHANNELS.listCycles) as Promise<string[]>,
+  listModels: () => ipcRenderer.invoke(CHANNELS.listModels) as Promise<ModelDescriptor[]>,
   setCredential: (providerId: string, secret: string) =>
     ipcRenderer.invoke(CHANNELS.setCredential, providerId, secret) as Promise<SuccessOutcome>,
   getCredentialStatus: (providerId: string) =>

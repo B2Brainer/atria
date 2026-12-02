@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 
 import { atria } from "../api";
 import MessageContent from "../components/MessageContent";
-import type { InteractionRecord } from "../../../shared/types";
+import ModelSelector from "../components/ModelSelector";
+import type { InteractionRecord, ModelDescriptor } from "../../../shared/types";
 
 interface Props {
   cycles: string[];
   activeCycleId: string;
   records: InteractionRecord[];
+  models: ModelDescriptor[];
   onNewInteraction(): void;
   onSelectCycle(cycleId: string): void;
   onOpenSettings(): void;
@@ -39,6 +41,7 @@ export default function ChatWorkspace({
   cycles,
   activeCycleId,
   records,
+  models,
   onNewInteraction,
   onSelectCycle,
   onOpenSettings,
@@ -47,9 +50,19 @@ export default function ChatWorkspace({
 }: Props) {
   const [history, setHistory] = useState<Record<string, HistoryEntry>>({});
   const [input, setInput] = useState("");
-  const [providerId] = useState("openai");
-  const [modelId] = useState("gpt-4o-mini");
+  const [providerId, setProviderId] = useState("");
+  const [modelId, setModelId] = useState("");
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    // Initialize the selection from the catalog's first entry once it has
+    // loaded; a later selector choice is never overwritten by this effect
+    // (it only fills in an as-yet-unset selection).
+    if (!modelId && models.length > 0) {
+      setProviderId(models[0].provider_id);
+      setModelId(models[0].model_id);
+    }
+  }, [models, modelId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +102,7 @@ export default function ChatWorkspace({
   }
 
   const handleSend = async () => {
-    if (!input.trim() || sending) return;
+    if (!input.trim() || sending || !modelId) return;
     setSending(true);
     const toSend = input;
     setInput("");
@@ -125,6 +138,17 @@ export default function ChatWorkspace({
         </div>
       </aside>
       <main className="main-panel">
+        <div className="workspace-header">
+          <ModelSelector
+            models={models}
+            providerId={providerId}
+            modelId={modelId}
+            onSelect={(nextProviderId, nextModelId) => {
+              setProviderId(nextProviderId);
+              setModelId(nextModelId);
+            }}
+          />
+        </div>
         <div className="thread">
           {records.map((record) => (
             <div className="exchange" key={record.id}>
