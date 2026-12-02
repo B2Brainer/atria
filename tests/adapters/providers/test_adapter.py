@@ -203,6 +203,23 @@ def test_execute_raises_on_non_integer_token_values_even_when_the_model_is_unpri
         adapter.execute(_request(model_id="some-unpriced-model"))
 
 
+def test_execute_raises_on_boolean_token_values_for_a_priced_model():
+    # bool is an int subclass in Python, so isinstance(True, int) is True --
+    # a naive isinstance(x, int) check would accept a boolean token count as
+    # if it were a real one and silently compute fabricated metrics.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=_success_payload(usage={"prompt_tokens": True, "completion_tokens": False})
+        )
+
+    adapter = AIProviderAdapter(
+        _configurations(), _FakeCredentialPort({"openai-key": "sk-secret"}), client=_client(handler)
+    )
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request())
+
+
 def test_execute_leaves_metrics_none_when_the_requested_model_has_no_pricing_entry():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(

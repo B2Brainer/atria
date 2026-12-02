@@ -140,6 +140,14 @@ def send_request(
     return response
 
 
+def is_valid_token_count(value: object) -> bool:
+    # bool is an int subclass in Python (isinstance(True, int) is True), so a
+    # plain `isinstance(value, int)` check silently accepts a boolean token
+    # count as if it were a real one — excluded explicitly here rather than
+    # left to each call site to remember.
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def parse_chat_completion_response(response: httpx.Response) -> tuple[dict, str]:
     # error/payload/output set inside the except/try below, then
     # raised/used AFTER it: a json.JSONDecodeError's .doc (or a

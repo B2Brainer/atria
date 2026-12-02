@@ -40,6 +40,7 @@ from adapters.providers._openai_compatible import (
     InsecureEndpointError,
     ProviderResponseError,
     build_chat_completion_request,
+    is_valid_token_count,
     parse_chat_completion_response,
     require_https_or_loopback,
     send_request,
@@ -135,18 +136,16 @@ class PerplexityProviderAdapter(AIProviderPort):
             error = ProviderResponseError(
                 f"provider response usage data could not be parsed: {exc}"
             )
-        if error is None and (
-            not isinstance(input_tokens, int) or not isinstance(output_tokens, int)
+        if error is None and not (
+            is_valid_token_count(input_tokens) and is_valid_token_count(output_tokens)
         ):
             # A non-dict/missing-key usage is caught above; a token count
-            # present but of the WRONG TYPE (e.g. a string) would otherwise
-            # pass this far unnoticed, since nothing yet attempted to use it
-            # as a number — and the only place that previously did (the
-            # Decimal arithmetic below) is itself skipped whenever pricing is
-            # unavailable, which would let a malformed value through
-            # silently. isinstance, not bool(), is used because bool is an
-            # int subclass in Python and a true/false token count would be
-            # just as malformed.
+            # present but of the WRONG TYPE (e.g. a string, or a bool — see
+            # is_valid_token_count) would otherwise pass this far unnoticed,
+            # since nothing yet attempted to use it as a number — and the
+            # only place that previously did (the Decimal arithmetic below)
+            # is itself skipped whenever pricing is unavailable, which would
+            # let a malformed value through silently.
             error = ProviderResponseError(
                 "provider response usage data could not be parsed: "
                 f"expected int token counts, got {type(input_tokens).__name__}/"

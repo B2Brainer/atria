@@ -247,6 +247,22 @@ def test_execute_raises_on_non_integer_token_values_even_when_the_catalog_has_no
         adapter.execute(_request(model_id="some-unpriced-model"))
 
 
+def test_execute_raises_on_boolean_token_values_for_a_priced_model():
+    # bool is an int subclass in Python, so isinstance(True, int) is True --
+    # a naive isinstance(x, int) check would accept a boolean token count as
+    # if it were a real one and silently compute fabricated metrics.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=_success_payload(usage={"prompt_tokens": True, "completion_tokens": False})
+        )
+
+    catalog = _FakeCatalog({"perplexity/glm-5.3": (Decimal("1.4"), Decimal("4.4"))})
+    adapter = _adapter(handler, catalog=catalog)
+
+    with pytest.raises(ProviderResponseError):
+        adapter.execute(_request())
+
+
 # AC4 -------------------------------------------------------------------
 
 
