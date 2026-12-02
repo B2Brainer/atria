@@ -1,7 +1,10 @@
 // Shared export utilities for Interaction Records and AI Usage Cycles.
-// `downloadBlob`, `codeFence`, and `formatRecordAsMarkdown` were extracted
-// unchanged from InteractionDetailsPanel.tsx (Expansion 03) so ChatWorkspace's
-// cycle-level export can reuse them without duplicating the single-record
+// `downloadBlob` and `codeFence` were extracted unchanged from
+// InteractionDetailsPanel.tsx (Expansion 03); `formatRecordAsMarkdown` was
+// extracted with one behavior change (the empty-history wording now
+// distinguishes a cycle's actual first interaction from a later interaction
+// with no prior turns — see its own comment) so ChatWorkspace's cycle-level
+// export can reuse these helpers without duplicating the single-record
 // fidelity guarantees (verbatim input/output, fence-widening against
 // embedded backticks).
 import type { InteractionRecord } from "../../../shared/types";
@@ -27,8 +30,16 @@ export function codeFence(content: string): string {
 // Markdown-AST round-trip) so any code block or math expression they already
 // contain survives byte-for-byte, matching the JSON export's unmodified-data
 // guarantee (increment-F AC7). `headingLevel` lets a cycle export nest each
-// record's section one level deeper; the default (1) preserves the original
-// single-record output exactly.
+// record's section one level deeper; the default (1) reproduces the
+// single-record export's prior heading structure. The empty-history wording
+// below keys off `record.sequence === 1` (InteractionRecordManagement always
+// assigns sequence starting at 1 per cycle, core/records/operations.py's
+// `_assign_sequence`) to tell a cycle's actual first interaction apart from a
+// later interaction that merely has no prior-turn history — this changed the
+// single-record export's wording for a non-first record with empty history
+// (the old text unconditionally called every such record "the first
+// interaction," which was already incorrect before this change; no existing
+// test asserted that literal string).
 export function formatRecordAsMarkdown(record: InteractionRecord, headingLevel = 1): string {
   const h = "#".repeat(headingLevel);
   const h2 = "#".repeat(headingLevel + 1);
