@@ -63,7 +63,12 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
         <button type="button" onClick={() => navigator.clipboard.writeText(JSON.stringify(record))}>
           Copy record
         </button>
-        <div className="export-selector">
+        <div
+          className="export-selector"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setExportMenuOpen(false);
+          }}
+        >
           <button
             type="button"
             className="export-selector-trigger"
@@ -73,20 +78,12 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
             <span aria-hidden="true"> ⌄</span>
           </button>
           {exportMenuOpen && (
-            <div
-              className="export-selector-popover"
-              role="listbox"
-              aria-label="Export format"
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setExportMenuOpen(false);
-              }}
-            >
+            <div className="export-selector-popover" role="listbox" aria-label="Export format">
               <div
                 role="option"
                 aria-selected={false}
                 tabIndex={0}
                 className="export-selector-row"
-                autoFocus
                 onClick={() => {
                   exportAsJsonFile(record);
                   setExportMenuOpen(false);
@@ -150,7 +147,7 @@ function exportAsJsonFile(record: InteractionRecord): void {
 // A fence of backticks must be longer than any backtick run already present
 // in the fenced content, or the content breaks out of the code block early.
 function codeFence(content: string): string {
-  const longestRun = Math.max(2, ...(content.match(/`+/g) ?? []).map((run) => run.length));
+  const longestRun = (content.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 2);
   return "`".repeat(longestRun + 1);
 }
 

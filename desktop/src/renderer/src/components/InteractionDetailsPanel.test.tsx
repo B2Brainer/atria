@@ -279,10 +279,30 @@ describe("InteractionDetailsPanel", () => {
 
     render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    const trigger = screen.getByRole("button", { name: /Export/ });
+    fireEvent.click(trigger);
     expect(screen.getByRole("listbox", { name: "Export format" })).toBeInTheDocument();
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    // A real browser click leaves focus on the clicked button (jsdom's
+    // fireEvent.click does not move focus, so this is simulated explicitly)
+    // — Escape is then dispatched from where focus actually is after the
+    // interaction, not directly on the listbox.
+    trigger.focus();
+    expect(trigger).toHaveFocus();
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("dismisses on Escape when focus is on an option row", () => {
+    const record = markdownRecord();
+
+    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    const row = screen.getByRole("option", { name: "JSON" });
+    row.focus();
+
+    fireEvent.keyDown(row, { key: "Escape" });
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });
