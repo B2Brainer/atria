@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import MessageContent from "./MessageContent";
 import type { InteractionRecord } from "../../../shared/types";
 
@@ -7,6 +9,8 @@ interface Props {
 }
 
 export default function InteractionDetailsPanel({ record, onClose }: Props) {
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+
   return (
     <aside className="details-panel">
       <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -59,9 +63,63 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
         <button type="button" onClick={() => navigator.clipboard.writeText(JSON.stringify(record))}>
           Copy record
         </button>
-        <button type="button" onClick={() => exportAsJsonFile(record)}>
-          Export JSON
-        </button>
+        <div
+          className="export-selector"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setExportMenuOpen(false);
+          }}
+        >
+          <button
+            type="button"
+            className="export-selector-trigger"
+            onClick={() => setExportMenuOpen((value) => !value)}
+          >
+            Export
+            <span aria-hidden="true"> ⌄</span>
+          </button>
+          {exportMenuOpen && (
+            <div className="export-selector-popover" role="listbox" aria-label="Export format">
+              <div
+                role="option"
+                aria-selected={false}
+                tabIndex={0}
+                className="export-selector-row"
+                onClick={() => {
+                  exportAsJsonFile(record);
+                  setExportMenuOpen(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    exportAsJsonFile(record);
+                    setExportMenuOpen(false);
+                  }
+                }}
+              >
+                JSON
+              </div>
+              <div
+                role="option"
+                aria-selected={false}
+                tabIndex={0}
+                className="export-selector-row"
+                onClick={() => {
+                  exportAsMarkdownFile(record);
+                  setExportMenuOpen(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    exportAsMarkdownFile(record);
+                    setExportMenuOpen(false);
+                  }
+                }}
+              >
+                Markdown
+              </div>
+            </div>
+          )}
+        </div>
         {/* No "Delete" action: this increment exposes no record-deletion
             operation (the Scope/Resolved Decisions permit exactly one new
             core/ports/ addition, list_cycles(), and a delete capability is
@@ -72,12 +130,81 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
   );
 }
 
-function exportAsJsonFile(record: InteractionRecord): void {
-  const blob = new Blob([JSON.stringify(record, null, 2)], { type: "application/json" });
+function downloadBlob(content: string, type: string, filename: string): void {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${record.id}.json`;
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+function exportAsJsonFile(record: InteractionRecord): void {
+  downloadBlob(JSON.stringify(record, null, 2), "application/json", `${record.id}.json`);
+}
+
+// A fence of backticks must be longer than any backtick run already present
+// in the fenced content, or the content breaks out of the code block early.
+function codeFence(content: string): string {
+  const longestRun = (content.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 2);
+  return "`".repeat(longestRun + 1);
+}
+
+// `result.output`/`request.input` are inserted verbatim (no escaping or
+// Markdown-AST round-trip) so any code block or math expression they already
+// contain survives byte-for-byte, matching the JSON export's unmodified-data
+// guarantee (increment-F AC7).
+function formatRecordAsMarkdown(record: InteractionRecord): string {
+  const lines: string[] = [];
+
+  lines.push("# Interaction Record", "");
+  lines.push(`- **ID:** ${record.id}`);
+  lines.push(`- **AI Usage Cycle:** ${record.cycle_id}`);
+  lines.push(`- **Sequence:** ${record.sequence}`);
+  lines.push(`- **Created at:** ${record.created_at}`);
+  lines.push(`- **Provider / Model:** ${record.request.provider_id} / ${record.request.model_id}`);
+  lines.push(`- **Status:** ${record.result?.status ?? "pending"}`);
+  lines.push("");
+
+  if (record.result?.metrics) {
+    const metrics = record.result.metrics;
+    lines.push("## Metrics", "");
+    lines.push(`- Input tokens: ${metrics.input_tokens}`);
+    lines.push(`- Output tokens: ${metrics.output_tokens}`);
+    lines.push(`- Duration: ${metrics.duration} s`);
+    lines.push(`- Cost: ${metrics.cost}`);
+    lines.push("");
+  }
+
+  const parametersJson = JSON.stringify(record.request.parameters, null, 2);
+  const fence = codeFence(parametersJson);
+  lines.push("## Parameters", "");
+  lines.push(`${fence}json`);
+  lines.push(parametersJson);
+  lines.push(fence, "");
+
+  lines.push("## Prior context", "");
+  if (record.request.history.length === 0) {
+    lines.push("_None — this is the first interaction of its AI Usage Cycle._", "");
+  } else {
+    record.request.history.forEach((turn, index) => {
+      lines.push(`${index + 1}. **User:** ${turn.input}`);
+      lines.push(`   **Assistant:** ${turn.output}`, "");
+    });
+  }
+
+  lines.push("## Input", "");
+  lines.push(record.request.input, "");
+
+  if (record.result) {
+    lines.push("## Output", "");
+    lines.push(record.result.output);
+  }
+
+  return lines.join("\n");
+}
+
+function exportAsMarkdownFile(record: InteractionRecord): void {
+  downloadBlob(formatRecordAsMarkdown(record), "text/markdown", `${record.id}.md`);
 }
