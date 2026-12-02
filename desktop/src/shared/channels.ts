@@ -11,6 +11,7 @@ export const CHANNELS = {
   get: "atria:get",
   listByCycle: "atria:list-by-cycle",
   listCycles: "atria:list-cycles",
+  listModels: "atria:list-models",
   setCredential: "atria:set-credential",
   getCredentialStatus: "atria:get-credential-status",
   removeCredential: "atria:remove-credential",

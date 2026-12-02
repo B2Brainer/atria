@@ -15,6 +15,8 @@ afterEach(() => {
 
 const noop = () => {};
 
+const MODELS = [{ provider_id: "openai", model_id: "gpt-4o-mini", display_name: "GPT-4o mini", context_window: null }];
+
 function recordAt(cycleId: string, isoDate: string) {
   return {
     id: `rec-${cycleId}`,
@@ -32,6 +34,7 @@ describe("ChatWorkspace", () => {
       <ChatWorkspace
         cycles={[]}
         activeCycleId="cycle-1"
+        models={MODELS}
         records={[
           {
             id: "rec-1",
@@ -64,6 +67,7 @@ describe("ChatWorkspace", () => {
       <ChatWorkspace
         cycles={[]}
         activeCycleId="cycle-1"
+        models={MODELS}
         records={[
           {
             id: "rec-1",
@@ -91,6 +95,7 @@ describe("ChatWorkspace", () => {
       <ChatWorkspace
         cycles={[]}
         activeCycleId="cycle-1"
+        models={MODELS}
         records={[]}
         onNewInteraction={noop}
         onSelectCycle={noop}
@@ -120,6 +125,7 @@ describe("ChatWorkspace", () => {
       <ChatWorkspace
         cycles={["old-cycle", "recent-cycle"]}
         activeCycleId="recent-cycle"
+        models={MODELS}
         records={[]}
         onNewInteraction={noop}
         onSelectCycle={noop}
@@ -131,5 +137,38 @@ describe("ChatWorkspace", () => {
 
     expect(await screen.findByText("OLDER")).toBeInTheDocument();
     expect(screen.getByText("PREVIOUS 7 DAYS")).toBeInTheDocument();
+  });
+
+  // AC6: the header always shows the current selection with no Settings
+  // round trip, and selecting a model never calls onOpenSettings.
+  it("shows the current provider/model label in the header and never opens Settings on selection", () => {
+    const onOpenSettings = vi.fn();
+    const TWO_MODELS = [
+      { provider_id: "openai", model_id: "gpt-4o-mini", display_name: "GPT-4o mini", context_window: null },
+      { provider_id: "openai", model_id: "gpt-4o", display_name: "GPT-4o", context_window: null },
+    ];
+
+    render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={TWO_MODELS}
+        records={[]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={onOpenSettings}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: /GPT-4o mini/ });
+    expect(trigger).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("option", { name: "GPT-4o" }));
+
+    expect(screen.getByRole("button", { name: /GPT-4o(?! mini)/ })).toBeInTheDocument();
+    expect(onOpenSettings).not.toHaveBeenCalled();
   });
 });
