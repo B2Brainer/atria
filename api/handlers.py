@@ -29,7 +29,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from adapters.providers.catalog import AVAILABLE_MODELS
+from adapters.providers.catalog import AVAILABLE_MODELS, ModelDescriptor
+from adapters.providers.perplexity_catalog import PerplexityCatalogError
 from core.interaction.models import InteractionRequest
 
 if TYPE_CHECKING:
@@ -76,10 +77,28 @@ class Handlers:
         return [str(cycle_id) for cycle_id in self._composition.records.list_cycles()]
 
     def list_models(self) -> list[dict]:
-        # Static, non-credentialed catalog read: no core/ports/ contract is
-        # needed for it, the same way AVAILABLE_MODELS itself needs no
-        # composition-root wiring beyond this import.
-        return [_to_json(model) for model in AVAILABLE_MODELS]
+        # Static, non-credentialed OpenAI catalog read (unchanged), merged
+        # with a freshly-fetched, tier-aware Perplexity catalog when a
+        # Perplexity credential is configured. A missing credential or a
+        # live-fetch failure degrades to "OpenAI only" — this call never
+        # raises on that account, preserving its existing no-argument,
+        # always-succeeds contract for callers only interested in OpenAI's
+        # static entry.
+        models = list(AVAILABLE_MODELS)
+        try:
+            perplexity_models = self._composition.perplexity_catalog.list_models()
+        except PerplexityCatalogError:
+            perplexity_models = []
+        models.extend(
+            ModelDescriptor(
+                provider_id="perplexity",
+                model_id=model.model_id,
+                display_name=model.display_name,
+                context_window=None,
+            )
+            for model in perplexity_models
+        )
+        return [_to_json(model) for model in models]
 
     def set_credential(self, provider_id: str, secret: str) -> dict:
         reference = self._provider_credential_reference(provider_id)

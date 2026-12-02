@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { atria } from "../api";
 import type { CredentialStatus } from "../../../shared/types";
 
-const PROVIDERS = ["anthropic", "openai", "google"] as const;
+const PROVIDERS = ["anthropic", "openai", "google", "perplexity"] as const;
 
 export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
   const [statuses, setStatuses] = useState<Record<string, CredentialStatus>>({});

@@ -41,6 +41,63 @@ def test_list_models_returns_the_available_catalog(handlers):
     assert models == [json.loads(model.model_dump_json()) for model in AVAILABLE_MODELS]
 
 
+def test_list_models_omits_perplexity_when_no_credential_is_configured(handlers):
+    # Expansion 05 AC8: list_models() never raises for an unconfigured
+    # Perplexity credential -- it degrades to "OpenAI only".
+    from adapters.providers.catalog import AVAILABLE_MODELS
+
+    models = handlers.list_models()
+
+    assert {m["provider_id"] for m in models} == {
+        m.provider_id for m in AVAILABLE_MODELS
+    }
+    assert not any(m["provider_id"] == "perplexity" for m in models)
+
+
+def test_list_models_merges_a_live_perplexity_catalog_when_configured(composition, handlers):
+    from decimal import Decimal
+
+    from adapters.providers.perplexity_catalog import CatalogModel
+
+    class _FakeCatalog:
+        def list_models(self):
+            return [
+                CatalogModel(
+                    model_id="perplexity/glm-5.3",
+                    display_name="Glm-5.3",
+                    pricing=(Decimal("1.4"), Decimal("4.4")),
+                )
+            ]
+
+    composition.perplexity_catalog = _FakeCatalog()
+
+    models = handlers.list_models()
+
+    perplexity_entries = [m for m in models if m["provider_id"] == "perplexity"]
+    assert perplexity_entries == [
+        {
+            "provider_id": "perplexity",
+            "model_id": "perplexity/glm-5.3",
+            "display_name": "Glm-5.3",
+            "context_window": None,
+        }
+    ]
+
+
+def test_list_models_omits_perplexity_when_the_live_catalog_fetch_fails(composition, handlers):
+    from adapters.providers.perplexity_catalog import PerplexityCatalogError
+
+    class _FailingCatalog:
+        def list_models(self):
+            raise PerplexityCatalogError("unreachable")
+
+    composition.perplexity_catalog = _FailingCatalog()
+
+    models = handlers.list_models()
+
+    assert not any(m["provider_id"] == "perplexity" for m in models)
+
+
 def test_composition_wires_real_adapters(composition):
     from adapters.credentials.fake import FakeCredentialAdapter
     from adapters.persistence.adapter import PersistenceAdapter

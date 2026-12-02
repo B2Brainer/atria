@@ -59,6 +59,46 @@ function fixtureCycle(): InteractionRecord[] {
   ];
 }
 
+describe("export parity for a Perplexity-sourced record (Expansion 05 AC16)", () => {
+  function perplexityRecord(): InteractionRecord {
+    return {
+      id: "rec-perplexity",
+      cycle_id: "cycle-1",
+      sequence: 1,
+      request: {
+        input: "Hello from Perplexity",
+        provider_id: "perplexity",
+        model_id: "perplexity/glm-5.3",
+        parameters: {},
+        history: [],
+      },
+      result: {
+        output: "Hi, I'm served through Perplexity's Orchestrator API.",
+        status: "completed",
+        metrics: { input_tokens: 20, output_tokens: 14, duration: 0.42, cost: "0.00006" },
+      },
+      created_at: "2026-12-02T09:00:00.000Z",
+    };
+  }
+
+  it("round-trips in JSON export with no provider-specific shape difference", () => {
+    const exported = formatCycleAsJson("cycle-1", [perplexityRecord()]);
+
+    expect(exported.interaction_records[0]).toEqual(perplexityRecord());
+  });
+
+  it("renders in Markdown export identically in shape to any other provider's record", () => {
+    const record = perplexityRecord();
+    const exported = formatCycleAsMarkdown("cycle-1", [record]);
+
+    expect(exported).toContain(record.id);
+    expect(exported).toContain(record.request.provider_id);
+    expect(exported).toContain(record.request.model_id);
+    expect(exported).toContain(record.request.input);
+    expect(exported).toContain(record.result!.output);
+  });
+});
+
 describe("formatCycleAsJson", () => {
   it("contains every record, unmodified, in sequence order (AC1)", () => {
     const records = fixtureCycle();
