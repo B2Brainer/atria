@@ -141,14 +141,7 @@ body {
 }
 
 .new-interaction-button {
-  background: var(--atria-light-blue);
-  color: var(--atria-charcoal-blue);
-  border: none;
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-bottom: 16px;
+  margin-bottom: var(--atria-space-4);
 }
 
 .history-group-label {
@@ -226,22 +219,10 @@ body {
   position: relative;
 }
 
+/* Deviates from .btn's standard radius: the mockup renders the model/export
+   pill triggers fully rounded, not the 8px generic-button radius. */
 .model-selector-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--atria-ghost-white);
-  border: 1px solid rgba(64, 67, 78, 0.2);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 13px;
-  color: var(--atria-charcoal-blue);
-  cursor: pointer;
-}
-
-.model-selector-trigger:disabled {
-  opacity: 0.6;
-  cursor: default;
+  border-radius: var(--atria-radius-pill);
 }
 
 .model-selector-popover {
@@ -302,17 +283,15 @@ body {
   position: relative;
 }
 
+/* Layout-only base: visual styling comes from `.btn` where combined with it
+   (e.g. InteractionDetailsPanel's Export control), or from `.history-export-
+   trigger`'s own rule where it isn't (the sidebar's per-entry export
+   trigger) — this selector supplies only what both contexts share. */
 .export-selector-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  background: var(--atria-ghost-white);
-  border: 1px solid rgba(64, 67, 78, 0.2);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 13px;
-  color: var(--atria-charcoal-blue);
-  cursor: pointer;
+  gap: var(--atria-space-1);
+  border-radius: var(--atria-radius-pill);
 }
 
 .export-selector-popover {
