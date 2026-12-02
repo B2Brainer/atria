@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { atria } from "../api";
 import MessageContent from "../components/MessageContent";
 import ModelSelector from "../components/ModelSelector";
+import { downloadBlob, formatCycleAsJson, formatCycleAsMarkdown } from "../lib/export";
 import type { InteractionRecord, ModelDescriptor } from "../../../shared/types";
 
 interface Props {
@@ -53,6 +54,30 @@ export default function ChatWorkspace({
   const [providerId, setProviderId] = useState("");
   const [modelId, setModelId] = useState("");
   const [sending, setSending] = useState(false);
+  const [exportMenuCycleId, setExportMenuCycleId] = useState<string | null>(null);
+
+  // Retrieves the cycle's full, currently persisted record set at export
+  // time (not whatever subset is already held in `history`/`records` state)
+  // and reuses the shared Blob/anchor download mechanism. A retrieval
+  // failure closes the popover without downloading, rather than throwing.
+  const exportCycle = async (cycleId: string, format: "json" | "markdown") => {
+    setExportMenuCycleId(null);
+    let cycleRecords: InteractionRecord[];
+    try {
+      cycleRecords = await atria.listByCycle(cycleId);
+    } catch {
+      return;
+    }
+    if (format === "json") {
+      downloadBlob(
+        JSON.stringify(formatCycleAsJson(cycleId, cycleRecords), null, 2),
+        "application/json",
+        `${cycleId}.json`,
+      );
+    } else {
+      downloadBlob(formatCycleAsMarkdown(cycleId, cycleRecords), "text/markdown", `${cycleId}.md`);
+    }
+  };
 
   useEffect(() => {
     // Initialize the selection from the catalog's first entry once it has
@@ -127,7 +152,59 @@ export default function ChatWorkspace({
                   className={`history-entry${entry.cycleId === activeCycleId ? " active" : ""}`}
                   onClick={() => onSelectCycle(entry.cycleId)}
                 >
-                  {entry.title || entry.cycleId}
+                  <span className="history-entry-title">{entry.title || entry.cycleId}</span>
+                  <div
+                    className="export-selector history-export-selector"
+                    onClick={(event) => event.stopPropagation()}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setExportMenuCycleId(null);
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="export-selector-trigger history-export-trigger"
+                      aria-label={`Export ${entry.title || entry.cycleId}`}
+                      onClick={() =>
+                        setExportMenuCycleId((current) => (current === entry.cycleId ? null : entry.cycleId))
+                      }
+                    >
+                      <span aria-hidden="true">⌄</span>
+                    </button>
+                    {exportMenuCycleId === entry.cycleId && (
+                      <div className="export-selector-popover" role="listbox" aria-label="Export format">
+                        <div
+                          role="option"
+                          aria-selected={false}
+                          tabIndex={0}
+                          className="export-selector-row"
+                          onClick={() => void exportCycle(entry.cycleId, "json")}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              void exportCycle(entry.cycleId, "json");
+                            }
+                          }}
+                        >
+                          JSON
+                        </div>
+                        <div
+                          role="option"
+                          aria-selected={false}
+                          tabIndex={0}
+                          className="export-selector-row"
+                          onClick={() => void exportCycle(entry.cycleId, "markdown")}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              void exportCycle(entry.cycleId, "markdown");
+                            }
+                          }}
+                        >
+                          Markdown
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
