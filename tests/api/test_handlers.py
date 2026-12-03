@@ -435,6 +435,10 @@ def test_set_credential_never_returns_the_secret(handlers):
 
 
 def test_set_credential_calls_store_exactly_once_with_the_unchanged_value(handlers, composition):
+    # The secret itself is stored exactly once, unchanged -- the validation
+    # outcome set_credential also records (Settings Refinement expansion) is
+    # a *separate* reference (CredentialPort.set_validation's own suffixed
+    # key), asserted on its own below rather than conflated with this one.
     calls: list[tuple[str, str]] = []
     original_store = composition.credentials.store
 
@@ -447,7 +451,8 @@ def test_set_credential_calls_store_exactly_once_with_the_unchanged_value(handle
     handlers.set_credential("openai", "test-exact-once-value")
 
     expected_reference = composition.providers["openai"].credential_reference
-    assert calls == [(expected_reference, "test-exact-once-value")]
+    secret_calls = [call for call in calls if call[0] == expected_reference]
+    assert secret_calls == [(expected_reference, "test-exact-once-value")]
 
 
 SECRET = "test-wire-inspection-secret-value"

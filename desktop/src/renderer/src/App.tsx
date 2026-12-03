@@ -101,6 +101,16 @@ export default function App() {
     setCycleDetailsId(cycleId);
   }, []);
 
+  // Entering Settings closes any open details panel (Settings Refinement
+  // Expected Behavior 8): detailsRecord/cycleDetailsId render unconditionally
+  // alongside the route ternary below, so without this they would stay
+  // docked beside the Settings screen instead of closing.
+  const handleOpenSettings = useCallback(() => {
+    setDetailsRecord(null);
+    setCycleDetailsId(null);
+    setRoute("settings");
+  }, []);
+
   const handleCycleDeleted = useCallback(
     (deletedCycleId: string) => {
       setCycleDetailsId(null);
@@ -123,7 +133,7 @@ export default function App() {
           models={models}
           onNewInteraction={handleNewInteraction}
           onSelectCycle={handleSelectCycle}
-          onOpenSettings={() => setRoute("settings")}
+          onOpenSettings={handleOpenSettings}
           onSubmit={handleSubmit}
           onViewDetails={handleViewDetails}
           onViewCycleDetails={handleViewCycleDetails}

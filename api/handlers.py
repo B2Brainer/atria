@@ -113,6 +113,13 @@ class Handlers:
     def set_credential(self, provider_id: str, secret: str) -> dict:
         reference = self._provider_credential_reference(provider_id)
         self._composition.credentials.store(reference, secret)
+        # Validate immediately so the very next get_credential_status call
+        # reflects the outcome without a further round trip (Settings
+        # Refinement Expected Behavior 4). An inconclusive outcome (None)
+        # leaves any prior recorded validation state untouched.
+        outcome = self._composition.validate_credential(provider_id, secret)
+        if outcome is not None:
+            self._composition.credentials.set_validation(reference, outcome)
         return {"success": True}
 
     def get_credential_status(self, provider_id: str) -> dict:
@@ -121,7 +128,9 @@ class Handlers:
             secret = self._composition.credentials.get(reference)
         except LookupError:
             return {"configured": False, "status": "not_configured", "masked_preview": None}
-        return {"configured": True, "status": "configured", "masked_preview": _mask(secret)}
+        validation = self._composition.credentials.get_validation(reference)
+        status = "invalid" if validation is False else "configured"
+        return {"configured": True, "status": status, "masked_preview": _mask(secret)}
 
     def remove_credential(self, provider_id: str) -> dict:
         reference = self._provider_credential_reference(provider_id)
@@ -129,6 +138,7 @@ class Handlers:
             self._composition.credentials.delete(reference)
         except LookupError:
             pass  # Already absent: removal is idempotent from the caller's perspective.
+        self._composition.credentials.clear_validation(reference)
         return {"success": True}
 
     def _provider_credential_reference(self, provider_id: str) -> str:

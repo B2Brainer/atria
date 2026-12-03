@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from core.interaction.models import InteractionRequest
+from core.ports.provider import ProviderAuthenticationError
 
 # A production ProviderConfiguration.endpoint must be HTTPS; a bare local
 # loopback host is the one universal, well-known exception (no real external
@@ -47,9 +48,23 @@ class ProviderResponseError(RuntimeError):
     is still available, for deliberate inspection only, via ``response_body``.
     """
 
-    def __init__(self, message: str, *, response_body: str | None = None) -> None:
+    def __init__(
+        self, message: str, *, response_body: str | None = None, status_code: int | None = None
+    ) -> None:
         super().__init__(message)
         self.response_body = response_body
+        self.status_code = status_code
+
+
+class ProviderAuthRejectedError(ProviderResponseError, ProviderAuthenticationError):
+    """A ProviderResponseError raised specifically for an auth-shaped (401/403) rejection.
+
+    Still a ProviderResponseError (existing callers/tests that catch that
+    type are unaffected) and also a ProviderAuthenticationError (the
+    port-level signal core/ code reacts to) — raised only when the
+    provider's response status indicates the credential itself was
+    rejected, never for an unrelated 4xx/5xx.
+    """
 
 
 def require_https_or_loopback(endpoint: str, provider_id: str) -> None:
@@ -103,11 +118,21 @@ def build_chat_completion_request(
     return client.build_request("POST", endpoint, json=body, headers=headers, timeout=timeout)
 
 
+# The default: 401/403 means "the credential was rejected" for a provider
+# with no other, competing meaning for 403. Perplexity overrides this (see
+# perplexity_adapter.py) because its own API already uses 403 for an
+# unrelated, non-auth reason (a model-tier/data-retention block) — treating
+# it as an auth rejection there would mark a perfectly valid credential
+# invalid on an ordinary "this model isn't available to your account" error.
+_DEFAULT_AUTH_REJECTION_STATUSES = frozenset({401, 403})
+
+
 def send_request(
     client: httpx.Client,
     prepared_request: httpx.Request,
     *,
     build_error_message: Callable[[httpx.Response], str] | None = None,
+    auth_rejection_statuses: frozenset[int] = _DEFAULT_AUTH_REJECTION_STATUSES,
 ) -> httpx.Response:
     start = time.monotonic()
     error: ProviderResponseError | None = None
@@ -131,7 +156,12 @@ def send_request(
             if build_error_message is not None
             else f"provider returned HTTP {response.status_code}"
         )
-        raise ProviderResponseError(message, response_body=response.text)
+        error_cls = (
+            ProviderAuthRejectedError
+            if response.status_code in auth_rejection_statuses
+            else ProviderResponseError
+        )
+        raise error_cls(message, response_body=response.text, status_code=response.status_code)
 
     # Stashed on the response for the caller's own metrics derivation; httpx.
     # Response allows arbitrary attribute assignment and this keeps the
@@ -168,3 +198,32 @@ def parse_chat_completion_response(response: httpx.Response) -> tuple[dict, str]
         raise error
 
     return payload, output
+
+
+def validate_credential(
+    client: httpx.Client,
+    endpoint: str,
+    secret: str,
+    model_id: str,
+    timeout: float,
+    *,
+    auth_rejection_statuses: frozenset[int] = _DEFAULT_AUTH_REJECTION_STATUSES,
+) -> bool:
+    """Performs a minimal provider call to confirm `secret` is accepted.
+
+    Returns True when the provider accepts it, False when it is rejected
+    with an auth-shaped response (per `auth_rejection_statuses`, 401/403 by
+    default). Any other failure (a network error, a 5xx, a malformed
+    response, or an unrelated 4xx such as a model-availability block)
+    propagates as ProviderResponseError — the caller must leave any prior
+    validation outcome unchanged rather than infer invalidity from an
+    inconclusive signal (Settings Refinement Expected Behavior 6).
+    """
+    body = {"model": model_id, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}
+    headers = {"Authorization": f"Bearer {secret}"}
+    prepared = client.build_request("POST", endpoint, json=body, headers=headers, timeout=timeout)
+    try:
+        send_request(client, prepared, auth_rejection_statuses=auth_rejection_statuses)
+    except ProviderAuthRejectedError:
+        return False
+    return True

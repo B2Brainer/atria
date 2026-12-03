@@ -20,7 +20,7 @@ from core.interaction.models import (
     ProviderConfiguration,
 )
 from core.ports.credentials import CredentialPort
-from core.ports.provider import AIProviderPort
+from core.ports.provider import AIProviderPort, ProviderAuthenticationError
 from core.records.models import InteractionRecord
 from core.records.operations import InteractionRecordManagement
 
@@ -42,8 +42,18 @@ class InteractionManagement:
 
     def initiate(self, request: InteractionRequest) -> InteractionRecord:
         clean_request = self._prepare_clean_interaction(request)
-        self._select_provider(clean_request)
-        result = self._provider.execute(clean_request)
+        configuration = self._select_provider(clean_request)
+        try:
+            result = self._provider.execute(clean_request)
+        except ProviderAuthenticationError:
+            # Opportunistic capture (Settings Refinement Expected Behavior
+            # 4): a live interaction is itself informative about a stored
+            # credential's validity, so Settings can reflect an auth
+            # rejection without the user needing to revisit it there. This
+            # does not change initiate()'s existing failure contract — the
+            # exception still propagates to the caller unchanged.
+            self._credentials.set_validation(configuration.credential_reference, False)
+            raise
         return self._assemble_record(clean_request, result)
 
     def _prepare_clean_interaction(self, request: InteractionRequest) -> InteractionRequest:
@@ -68,7 +78,7 @@ class InteractionManagement:
         ]
         return request.model_copy(deep=True, update={"history": history})
 
-    def _select_provider(self, request: InteractionRequest) -> None:
+    def _select_provider(self, request: InteractionRequest) -> ProviderConfiguration:
         # Fail-fast ahead of AIProviderPort.execute(): resolve the configured
         # provider and confirm its credential is retrievable before the provider
         # call is ever made (Increment 4 AC11/AC12). This is a validation-only
@@ -82,6 +92,7 @@ class InteractionManagement:
         except KeyError:
             raise KeyError(f"no ProviderConfiguration registered for {request.provider_id!r}")
         self._credentials.get(configuration.credential_reference)
+        return configuration
 
     def _assemble_record(
         self, request: InteractionRequest, result: InteractionResult

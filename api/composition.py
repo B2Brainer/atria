@@ -26,7 +26,11 @@ from uuid import UUID
 from adapters.credentials.fake import FakeCredentialAdapter
 from adapters.credentials.select import real_credential_adapter
 from adapters.persistence.adapter import PersistenceAdapter
-from adapters.providers.adapter import AIProviderAdapter
+from adapters.providers.adapter import (
+    AIProviderAdapter,
+    InsecureEndpointError,
+    ProviderResponseError,
+)
 from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
 from adapters.providers.perplexity_catalog import PerplexityCatalogClient
 from core.interaction.models import InteractionRequest, InteractionResult
@@ -69,6 +73,23 @@ class Composition:
         if config.credentials_backend() == "fake":
             return FakeCredentialAdapter()
         return real_credential_adapter(config.keychain_service())
+
+    def validate_credential(self, provider_id: str, secret: str) -> bool | None:
+        """Validates `secret` against the real provider for `provider_id`.
+
+        Returns True/False on a conclusive provider response, or None when
+        the attempt was inconclusive (any failure other than an auth-shaped
+        401/403 rejection — a network error, a 5xx, Perplexity's own
+        402/404 "model unavailable" cases, or a misconfigured non-HTTPS
+        endpoint) — callers must leave any prior validation outcome
+        unchanged on None, per Settings Refinement Expected Behavior 6.
+        """
+        try:
+            if provider_id == "perplexity":
+                return self.perplexity_adapter.validate_credential(secret)
+            return self.provider_adapter.validate_credential(provider_id, secret)
+        except (ProviderResponseError, InsecureEndpointError):
+            return None
 
     def interaction_management(self, cycle_id: UUID) -> InteractionManagement:
         # Cheap, stateless wiring over already-constructed adapters/mapping:

@@ -45,6 +45,7 @@ from adapters.providers._openai_compatible import (
     require_https_or_loopback,
     send_request,
 )
+from adapters.providers._openai_compatible import validate_credential as _validate_credential
 from adapters.providers.perplexity_catalog import PerplexityCatalogClient
 
 __all__ = [
@@ -52,9 +53,16 @@ __all__ = [
     "InsecureEndpointError",
     "ProviderResponseError",
     "DEFAULT_TIMEOUT",
+    "DEFAULT_VALIDATION_MODEL_ID",
 ]
 
 DEFAULT_TIMEOUT = 30.0
+
+# A fixed, minimal-cost model id used only to probe whether a stored secret is
+# accepted (Settings Refinement expansion) — not sourced from the live
+# catalog, since validating that catalog call itself requires the very
+# credential being validated.
+DEFAULT_VALIDATION_MODEL_ID = "sonar"
 
 # A model above the configured account's usage tier (402), blocked by the
 # account's data-retention settings (403), or simply unknown/unavailable
@@ -62,6 +70,16 @@ DEFAULT_TIMEOUT = 30.0
 # the requested model cannot be reached right now, and Atria must not
 # silently substitute another one.
 _MODEL_UNAVAILABLE_STATUSES = frozenset({402, 403, 404})
+
+# Perplexity's own 403 means "blocked by the account's data-retention
+# settings" (see _MODEL_UNAVAILABLE_STATUSES above), not "the credential was
+# rejected" — unlike _openai_compatible.py's default auth-rejection set,
+# which includes 403. Using that default here would mark a perfectly valid
+# Perplexity credential invalid on an ordinary model-availability block, both
+# during a live interaction (core/interaction/operations.py's opportunistic
+# capture) and during Settings' Save/Replace validation. Only a genuine 401
+# is treated as an auth rejection for this provider.
+_AUTH_REJECTION_STATUSES = frozenset({401})
 
 
 class PerplexityProviderAdapter(AIProviderPort):
@@ -96,11 +114,26 @@ class PerplexityProviderAdapter(AIProviderPort):
             self._client, configuration.endpoint, secret, request, self._timeout
         )
         response = send_request(
-            self._client, prepared, build_error_message=self._build_error_message
+            self._client,
+            prepared,
+            build_error_message=self._build_error_message,
+            auth_rejection_statuses=_AUTH_REJECTION_STATUSES,
         )
         payload, output = parse_chat_completion_response(response)
         metrics = self._derive_metrics(payload, response, request.model_id)
         return InteractionResult(output=output, status="success", metrics=metrics)
+
+    def validate_credential(self, secret: str) -> bool:
+        configuration = self._providers["perplexity"]
+        require_https_or_loopback(configuration.endpoint, "perplexity")
+        return _validate_credential(
+            self._client,
+            configuration.endpoint,
+            secret,
+            DEFAULT_VALIDATION_MODEL_ID,
+            self._timeout,
+            auth_rejection_statuses=_AUTH_REJECTION_STATUSES,
+        )
 
     @staticmethod
     def _build_error_message(response: httpx.Response) -> str:
