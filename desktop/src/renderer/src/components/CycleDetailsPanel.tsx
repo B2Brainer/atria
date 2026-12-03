@@ -46,7 +46,7 @@ export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDeta
         setRecords(fetchedRecords);
       } catch (err) {
         if (cancelled) return;
-        setError((err as Error).message);
+        setError(err instanceof Error ? err.message : String(err));
       }
     })();
     return () => {
@@ -66,7 +66,7 @@ export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDeta
     try {
       await atria.deleteCycle(cycleId);
     } catch (err) {
-      setError((err as Error).message);
+      setError(err instanceof Error ? err.message : String(err));
       return;
     }
     onDeleted(cycleId);

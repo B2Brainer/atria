@@ -180,4 +180,52 @@ describe("CycleDetailsPanel", () => {
 
     confirmSpy.mockRestore();
   });
+
+  it("surfaces a fetch failure via an error banner instead of an unhandled rejection", async () => {
+    vi.mocked(atria.getCycleSummary).mockRejectedValue(new Error("network error"));
+    vi.mocked(atria.listByCycle).mockResolvedValue(RECORDS);
+    render(
+      <CycleDetailsPanel
+        cycleId="cycle-1"
+        models={MODELS}
+        onClose={noop}
+        onViewDetails={noop}
+        onDeleted={noop}
+      />,
+    );
+
+    expect(await screen.findByText("network error")).toBeInTheDocument();
+    expect(document.querySelector(".error-banner")).toBeInTheDocument();
+  });
+
+  it("renders a non-Error rejection's string form via the error banner, not a stuck loading stub", async () => {
+    vi.mocked(atria.getCycleSummary).mockRejectedValue("plain string rejection");
+    vi.mocked(atria.listByCycle).mockResolvedValue(RECORDS);
+    render(
+      <CycleDetailsPanel
+        cycleId="cycle-1"
+        models={MODELS}
+        onClose={noop}
+        onViewDetails={noop}
+        onDeleted={noop}
+      />,
+    );
+
+    expect(await screen.findByText("plain string rejection")).toBeInTheDocument();
+  });
+
+  it("surfaces a failed delete via an error banner and does not call onDeleted", async () => {
+    const onDeleted = vi.fn();
+    vi.mocked(atria.deleteCycle).mockRejectedValue(new Error("delete failed"));
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderPanel({ onDeleted });
+    await screen.findByText("#1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete cycle" }));
+
+    expect(await screen.findByText("delete failed")).toBeInTheDocument();
+    expect(onDeleted).not.toHaveBeenCalled();
+
+    confirmSpy.mockRestore();
+  });
 });
