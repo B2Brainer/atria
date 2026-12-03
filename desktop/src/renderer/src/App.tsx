@@ -107,6 +107,7 @@ export default function App() {
       {detailsRecord && (
         <InteractionDetailsPanel
           record={detailsRecord}
+          interactionType={detailsRecord.sequence === 1 ? "clean" : "unclean"}
           onClose={() => setDetailsRecordId(null)}
         />
       )}

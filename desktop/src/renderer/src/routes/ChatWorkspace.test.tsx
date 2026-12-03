@@ -144,7 +144,7 @@ describe("ChatWorkspace", () => {
     expect(onSubmit).toHaveBeenCalledWith("hello", "openai", "gpt-4o-mini");
   });
 
-  it("renders a Clean interaction chip only when the cycle has no records yet (AC6)", () => {
+  it("always renders exactly one interaction-type badge, switching text/class instead of mounting/unmounting it (AC1, AC9)", () => {
     const { rerender } = render(
       <ChatWorkspace
         cycles={[]}
@@ -159,6 +159,10 @@ describe("ChatWorkspace", () => {
       />,
     );
     expect(screen.getByText("Clean interaction")).toBeInTheDocument();
+    expect(screen.getByText("Clean interaction").className).toContain(
+      "interaction-type-badge--clean",
+    );
+    expect(screen.queryByText("Unclean interaction")).not.toBeInTheDocument();
 
     rerender(
       <ChatWorkspace
@@ -183,6 +187,102 @@ describe("ChatWorkspace", () => {
       />,
     );
     expect(screen.queryByText("Clean interaction")).not.toBeInTheDocument();
+    expect(screen.getByText("Unclean interaction")).toBeInTheDocument();
+    expect(screen.getByText("Unclean interaction").className).toContain(
+      "interaction-type-badge--unclean",
+    );
+  });
+
+  it("keeps the composer-footer structure (badge+hint group, send button) identical across interaction-type states, so the send button never shifts (AC2)", () => {
+    const footerChildCount = () =>
+      document.querySelector(".composer-footer")?.children.length;
+
+    const { rerender } = render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+      />,
+    );
+    expect(footerChildCount()).toBe(2);
+    const sendButtonIndexClean = Array.from(
+      document.querySelector(".composer-footer")!.children,
+    ).indexOf(screen.getByRole("button", { name: "Send" }));
+
+    rerender(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[
+          {
+            id: "rec-1",
+            cycle_id: "cycle-1",
+            sequence: 1,
+            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+            result: { output: "hello back", status: "success", metrics: null },
+            created_at: new Date().toISOString(),
+          },
+        ]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+      />,
+    );
+    expect(footerChildCount()).toBe(2);
+    const sendButtonIndexUnclean = Array.from(
+      document.querySelector(".composer-footer")!.children,
+    ).indexOf(screen.getByRole("button", { name: "Send" }));
+    expect(sendButtonIndexUnclean).toBe(sendButtonIndexClean);
+  });
+
+  it("always shows the composer hint text, in both interaction-type states (AC3)", () => {
+    const { rerender } = render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+      />,
+    );
+    expect(screen.getByText("Enter to send · Shift+Enter for new line")).toBeInTheDocument();
+
+    rerender(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[
+          {
+            id: "rec-1",
+            cycle_id: "cycle-1",
+            sequence: 1,
+            request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+            result: { output: "hello back", status: "success", metrics: null },
+            created_at: new Date().toISOString(),
+          },
+        ]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+      />,
+    );
+    expect(screen.getByText("Enter to send · Shift+Enter for new line")).toBeInTheDocument();
   });
 
   it("groups a cycle older than 7 days under 'Older', not 'Previous 7 Days'", async () => {

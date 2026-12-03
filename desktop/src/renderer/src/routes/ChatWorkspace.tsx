@@ -330,9 +330,18 @@ export default function ChatWorkspace({
               }}
             />
             <div className="composer-footer">
-              {records.length === 0 && (
-                <span className="clean-interaction-chip">Clean interaction</span>
-              )}
+              <div className="composer-indicator-group">
+                <span
+                  className={`interaction-type-badge ${
+                    records.length === 0
+                      ? "interaction-type-badge--clean"
+                      : "interaction-type-badge--unclean"
+                  }`}
+                >
+                  {records.length === 0 ? "Clean interaction" : "Unclean interaction"}
+                </span>
+                <span className="composer-hint">Enter to send · Shift+Enter for new line</span>
+              </div>
               <button
                 type="button"
                 className="composer-send-button"

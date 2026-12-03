@@ -108,9 +108,12 @@
 }
 
 .stat-tile-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  display: flex;
   gap: var(--atria-space-2);
+}
+
+.stat-tile-grid .stat-tile {
+  flex: 1;
 }
 
 body {
@@ -401,7 +404,7 @@ body {
 }
 
 .exchange {
-  margin-bottom: var(--atria-space-6);
+  margin-bottom: var(--atria-space-5);
 }
 
 .exchange:last-child {
@@ -425,7 +428,7 @@ body {
 .assistant-response-model {
   font-size: var(--atria-font-size-sm);
   font-weight: 600;
-  margin-bottom: var(--atria-space-2);
+  margin-bottom: var(--atria-space-1);
 }
 
 .message-content {
@@ -521,16 +524,19 @@ body {
   padding: 3px 10px;
   font-size: var(--atria-font-size-xs);
   font-weight: 600;
+  margin-top: var(--atria-space-3);
   margin-right: var(--atria-space-2);
 }
 
 .view-details-link {
+  display: inline-block;
   color: var(--atria-cinnamon-wood);
   cursor: pointer;
   font-size: var(--atria-font-size-sm);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
+  margin-top: var(--atria-space-3);
 }
 
 .composer {
@@ -574,13 +580,36 @@ body {
   margin-top: var(--atria-space-1);
 }
 
-.clean-interaction-chip {
+/* Always exactly two flex children: this group (badge + hint) and the send
+   button. The badge is never conditionally mounted — only its text/modifier
+   class changes — so the send button's position never shifts (increment 14,
+   composer layout-shift fix). */
+.composer-indicator-group {
+  display: flex;
+  align-items: center;
+  gap: var(--atria-space-2);
+}
+
+.interaction-type-badge {
   display: inline-flex;
   align-items: center;
-  background: var(--atria-color-accent);
   border-radius: var(--atria-radius-pill);
   padding: 2px 10px;
   font-size: var(--atria-font-size-xs);
+}
+
+.interaction-type-badge--clean {
+  background: var(--atria-color-accent);
+}
+
+.interaction-type-badge--unclean {
+  background: var(--atria-cinnamon-wood);
+  color: var(--atria-color-text-on-surface);
+}
+
+.composer-hint {
+  font-size: var(--atria-font-size-xs);
+  opacity: 0.6;
 }
 
 .composer-send-button {
@@ -608,6 +637,59 @@ body {
   border-left: 1px solid rgba(64, 67, 78, 0.15);
   padding: var(--atria-space-4);
   overflow-y: auto;
+}
+
+.details-panel section {
+  margin-top: var(--atria-space-4);
+  padding-top: var(--atria-space-4);
+  border-top: 1px solid var(--atria-border-color);
+}
+
+.details-panel section:first-of-type {
+  margin-top: var(--atria-space-4);
+  padding-top: 0;
+  border-top: none;
+}
+
+.details-panel h3 {
+  font-size: var(--atria-font-size-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin: 0 0 var(--atria-space-2);
+}
+
+.detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--atria-space-3);
+  padding: var(--atria-space-1) 0;
+  font-size: var(--atria-font-size-sm);
+}
+
+.detail-row-label {
+  opacity: 0.7;
+}
+
+.detail-row-value {
+  font-weight: 600;
+}
+
+.details-panel-content-box {
+  border: 1px solid var(--atria-border-color);
+  border-radius: var(--atria-radius-md);
+  padding: var(--atria-space-3);
+}
+
+.details-panel-actions {
+  display: flex;
+  gap: var(--atria-space-2);
+  margin-top: var(--atria-space-4);
+}
+
+.btn-secondary {
+  opacity: 0.7;
 }
 
 .settings-screen {

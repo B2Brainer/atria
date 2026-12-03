@@ -1,4 +1,4 @@
-// Increment F Acceptance Criteria 1, 7.
+// Increment F Acceptance Criteria 1, 7; Increment 14 AC5-AC9, AC11.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -32,40 +32,75 @@ function markdownRecord(): InteractionRecord {
 
 describe("InteractionDetailsPanel", () => {
   it("renders Markdown content for input and output (AC1)", () => {
-    render(<InteractionDetailsPanel record={markdownRecord()} onClose={() => {}} />);
+    render(
+      <InteractionDetailsPanel record={markdownRecord()} interactionType="clean" onClose={() => {}} />,
+    );
 
     expect(screen.getByRole("heading", { level: 1, name: "Question" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Answer" })).toBeInTheDocument();
     expect(screen.getByText("4").tagName).toBe("STRONG");
   });
 
-  it("renders the four metrics inside .stat-tile elements with unchanged values (AC8)", () => {
-    render(<InteractionDetailsPanel record={markdownRecord()} onClose={() => {}} />);
+  it("renders the four metrics inside .stat-tile elements with unchanged values, laid out as a single row (AC6, AC8)", () => {
+    render(
+      <InteractionDetailsPanel record={markdownRecord()} interactionType="clean" onClose={() => {}} />,
+    );
 
-    expect(screen.getByText("Duration").closest(".stat-tile")).toBeInTheDocument();
-    expect(screen.getByText("1.23 s").closest(".stat-tile")).toBeInTheDocument();
-    expect(screen.getByText("Input tokens").closest(".stat-tile")).toBeInTheDocument();
-    expect(screen.getByText("3").closest(".stat-tile")).toBeInTheDocument();
-    expect(screen.getByText("Output tokens").closest(".stat-tile")).toBeInTheDocument();
-    expect(screen.getByText("5").closest(".stat-tile")).toBeInTheDocument();
-    expect(screen.getByText("Cost").closest(".stat-tile")).toBeInTheDocument();
-    expect(screen.getByText("0.01").closest(".stat-tile")).toBeInTheDocument();
+    const grid = document.querySelector(".stat-tile-grid");
+    expect(grid).toBeInTheDocument();
+    const tileLabels = Array.from(grid?.querySelectorAll(".stat-tile-label") ?? []).map(
+      (el) => el.textContent,
+    );
+    expect(tileLabels).toEqual(["Time", "Input", "Output", "Cost"]);
+    const tileValues = Array.from(grid?.querySelectorAll(".stat-tile-value") ?? []).map(
+      (el) => el.textContent,
+    );
+    expect(tileValues).toEqual(["1.23 s", "3", "5", "0.01"]);
   });
 
-  it("renders no delete/remove-record control (AC9)", () => {
-    render(<InteractionDetailsPanel record={markdownRecord()} onClose={() => {}} />);
+  it("renders no delete/remove-record control (AC9 historical)", () => {
+    render(
+      <InteractionDetailsPanel record={markdownRecord()} interactionType="clean" onClose={() => {}} />,
+    );
 
     expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /remove/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/delete/i)).not.toBeInTheDocument();
   });
 
-  it("copies the unmodified record JSON, independent of Markdown rendering (AC7)", () => {
+  it("renders Overview rows including Created and Type, for both interaction-type states (AC5)", () => {
+    const cleanRecord = { ...markdownRecord(), sequence: 1 };
+    const { unmount } = render(
+      <InteractionDetailsPanel record={cleanRecord} interactionType="clean" onClose={() => {}} />,
+    );
+
+    expect(screen.getByText("Provider")).toBeInTheDocument();
+    expect(screen.getByText("openai")).toBeInTheDocument();
+    expect(screen.getByText("Model")).toBeInTheDocument();
+    expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument();
+    expect(screen.getByText("Status")).toBeInTheDocument();
+    expect(screen.getByText("success")).toBeInTheDocument();
+    expect(screen.getByText("ID")).toBeInTheDocument();
+    expect(screen.getByText(cleanRecord.id)).toBeInTheDocument();
+    expect(screen.getByText("Created")).toBeInTheDocument();
+    expect(screen.getByText(cleanRecord.created_at)).toBeInTheDocument();
+    expect(screen.getByText("Type")).toBeInTheDocument();
+    expect(screen.getByText("Clean interaction")).toBeInTheDocument();
+    unmount();
+
+    const uncleanRecord = { ...markdownRecord(), sequence: 3 };
+    render(
+      <InteractionDetailsPanel record={uncleanRecord} interactionType="unclean" onClose={() => {}} />,
+    );
+    expect(screen.getByText("Unclean interaction")).toBeInTheDocument();
+  });
+
+  it("copies the unmodified record JSON, independent of Markdown rendering (AC7, AC8)", () => {
     const writeText = vi.fn();
     Object.assign(navigator, { clipboard: { writeText } });
     const record = markdownRecord();
 
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
+    render(<InteractionDetailsPanel record={record} interactionType="clean" onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Copy record" }));
 
     expect(writeText).toHaveBeenCalledWith(JSON.stringify(record));
@@ -74,7 +109,7 @@ describe("InteractionDetailsPanel", () => {
     expect(copied.request.input).toBe(record.request.input);
   });
 
-  it("exports an unmodified record JSON Blob, independent of Markdown rendering (AC7)", async () => {
+  it("exports an unmodified record JSON Blob via the always-visible Export .json button (AC7)", async () => {
     const record = markdownRecord();
     const capturedBlobs: Blob[] = [];
     const createObjectURL = vi.fn((blob: Blob) => {
@@ -87,9 +122,8 @@ describe("InteractionDetailsPanel", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
 
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-    fireEvent.click(screen.getByRole("option", { name: "JSON" }));
+    render(<InteractionDetailsPanel record={record} interactionType="clean" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Export .json" }));
 
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(capturedBlobs).toHaveLength(1);
@@ -104,7 +138,7 @@ describe("InteractionDetailsPanel", () => {
     clickSpy.mockRestore();
   });
 
-  it("exports a Markdown file containing every record field (AC2)", async () => {
+  it("exports a Markdown file containing every record field via the always-visible Export .md button (AC2, AC7)", async () => {
     const record: InteractionRecord = {
       id: "rec-2",
       cycle_id: "cycle-2",
@@ -133,9 +167,8 @@ describe("InteractionDetailsPanel", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
 
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-    fireEvent.click(screen.getByRole("option", { name: "Markdown" }));
+    render(<InteractionDetailsPanel record={record} interactionType="unclean" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Export .md" }));
 
     expect(capturedBlobs).toHaveLength(1);
     expect(capturedBlobs[0].type).toBe("text/markdown");
@@ -182,9 +215,8 @@ describe("InteractionDetailsPanel", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
 
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-    fireEvent.click(screen.getByRole("option", { name: "Markdown" }));
+    render(<InteractionDetailsPanel record={record} interactionType="clean" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Export .md" }));
 
     const exported = await capturedBlobs[0].text();
     const fenceLines = exported.split("\n").filter((line) => /^`{3,}json$/.test(line));
@@ -214,9 +246,8 @@ describe("InteractionDetailsPanel", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
 
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-    fireEvent.click(screen.getByRole("option", { name: "Markdown" }));
+    render(<InteractionDetailsPanel record={record} interactionType="clean" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Export .md" }));
 
     const exported = await capturedBlobs[0].text();
     expect(exported).toContain(codeAndMath);
@@ -251,16 +282,14 @@ describe("InteractionDetailsPanel", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
 
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
+    render(<InteractionDetailsPanel record={record} interactionType="clean" onClose={() => {}} />);
 
     expect(() => {
-      fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-      fireEvent.click(screen.getByRole("option", { name: "JSON" }));
+      fireEvent.click(screen.getByRole("button", { name: "Export .json" }));
     }).not.toThrow();
 
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
     expect(() => {
-      fireEvent.click(screen.getByRole("option", { name: "Markdown" }));
+      fireEvent.click(screen.getByRole("button", { name: "Export .md" }));
     }).not.toThrow();
 
     const markdownExport = await capturedBlobs[1].text();
@@ -272,58 +301,31 @@ describe("InteractionDetailsPanel", () => {
     clickSpy.mockRestore();
   });
 
-  it("opens a two-option export popover and closes it after a selection (AC5, AC6)", () => {
-    const record = markdownRecord();
-    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:mock-url"), revokeObjectURL: vi.fn() });
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => {});
+  it("renders the bottom action row as Export .md, Export .json, Copy record, with Copy record styled secondary (AC8)", () => {
+    render(
+      <InteractionDetailsPanel record={markdownRecord()} interactionType="clean" onClose={() => {}} />,
+    );
 
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
+    const buttons = [
+      screen.getByRole("button", { name: "Export .md" }),
+      screen.getByRole("button", { name: "Export .json" }),
+      screen.getByRole("button", { name: "Copy record" }),
+    ];
+    const container = buttons[0].parentElement;
+    const order = Array.from(container?.children ?? []);
+    expect(order.indexOf(buttons[0])).toBeLessThan(order.indexOf(buttons[1]));
+    expect(order.indexOf(buttons[1])).toBeLessThan(order.indexOf(buttons[2]));
+    expect(buttons[2].className).toContain("btn-secondary");
+    expect(buttons[0].className).not.toContain("btn-secondary");
+    expect(buttons[1].className).not.toContain("btn-secondary");
+  });
 
-    expect(screen.queryByRole("button", { name: "Export JSON" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+  it("renders no export dropdown/popover state (AC7)", () => {
+    render(
+      <InteractionDetailsPanel record={markdownRecord()} interactionType="clean" onClose={() => {}} />,
+    );
 
-    const options = screen.getAllByRole("option");
-    expect(options).toHaveLength(2);
-    expect(options[0]).toHaveTextContent("JSON");
-    expect(options[1]).toHaveTextContent("Markdown");
-
-    fireEvent.click(options[0]);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
-
-    clickSpy.mockRestore();
-  });
-
-  it("owns its options under a listbox and dismisses on Escape after a mouse-opened trigger", () => {
-    const record = markdownRecord();
-
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
-
-    const trigger = screen.getByRole("button", { name: /Export/ });
-    fireEvent.click(trigger);
-    expect(screen.getByRole("listbox", { name: "Export format" })).toBeInTheDocument();
-
-    // A real browser click leaves focus on the clicked button (jsdom's
-    // fireEvent.click does not move focus, so this is simulated explicitly)
-    // — Escape is then dispatched from where focus actually is after the
-    // interaction, not directly on the listbox.
-    trigger.focus();
-    expect(trigger).toHaveFocus();
-    fireEvent.keyDown(trigger, { key: "Escape" });
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-  });
-
-  it("dismisses on Escape when focus is on an option row", () => {
-    const record = markdownRecord();
-
-    render(<InteractionDetailsPanel record={record} onClose={() => {}} />);
-
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-    const row = screen.getByRole("option", { name: "JSON" });
-    row.focus();
-
-    fireEvent.keyDown(row, { key: "Escape" });
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });
