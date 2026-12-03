@@ -26,7 +26,11 @@ from uuid import UUID
 from adapters.credentials.fake import FakeCredentialAdapter
 from adapters.credentials.select import real_credential_adapter
 from adapters.persistence.adapter import PersistenceAdapter
-from adapters.providers.adapter import AIProviderAdapter
+from adapters.providers.adapter import (
+    AIProviderAdapter,
+    InsecureEndpointError,
+    ProviderResponseError,
+)
 from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
 from adapters.providers.perplexity_catalog import PerplexityCatalogClient
 from core.interaction.models import InteractionRequest, InteractionResult
@@ -69,6 +73,54 @@ class Composition:
         if config.credentials_backend() == "fake":
             return FakeCredentialAdapter()
         return real_credential_adapter(config.keychain_service())
+
+    # Providers with a real, wire-compatible AIProviderPort implementation
+    # that validate_credential() can meaningfully probe. "openai" is the
+    # only provider AIProviderAdapter's OpenAI Chat Completions wire shape
+    # actually matches; "perplexity" has its own, equally real adapter.
+    # "anthropic"/"google" (and any future provider_id not in this set) have
+    # a stored ProviderConfiguration/credential slot but no real execution
+    # path yet (AVAILABLE_MODELS never lists them — see
+    # adapters/providers/catalog.py) — probing them through the OpenAI wire
+    # shape would send a request their real API does not accept regardless
+    # of whether the stored secret is valid, which risks the exact
+    # false-invalid outcome this capability exists to avoid.
+    _VALIDATABLE_PROVIDERS = frozenset({"openai", "perplexity"})
+
+    def validate_credential(self, provider_id: str, secret: str) -> bool | None:
+        """Validates `secret` against the real provider for `provider_id`.
+
+        Returns True/False on a conclusive provider response, None when the
+        attempt was inconclusive (any failure other than an auth-shaped
+        rejection — a network error, a 5xx, Perplexity's own
+        402/403/404 "model unavailable" cases, a misconfigured non-HTTPS
+        endpoint), and None unconditionally for a provider_id with no real
+        wire-compatible adapter (see _VALIDATABLE_PROVIDERS).
+
+        A None here is a signal about THIS ONE validation attempt — it
+        carries no instruction about a DIFFERENT, previously recorded
+        outcome for the same reference. set_credential (api/handlers.py),
+        the only caller today, leaves the just-cleared "never validated"
+        state as-is on None — it never calls this to re-validate an
+        already-recorded outcome. Per Settings Refinement Expected
+        Behavior 6, a future caller that DOES re-validate the secret
+        currently on record (e.g. a periodic re-check, if ever added) must
+        leave that prior outcome unchanged on None, the same way
+        core/interaction/operations.py's opportunistic capture records a
+        rejection directly via set_validation rather than through this
+        method. A caller that has just replaced the secret itself already
+        clears the predecessor's outcome before calling this, precisely so
+        a None here
+        is never mistaken for "the old secret's state still applies."
+        """
+        if provider_id not in self._VALIDATABLE_PROVIDERS:
+            return None
+        try:
+            if provider_id == "perplexity":
+                return self.perplexity_adapter.validate_credential(secret)
+            return self.provider_adapter.validate_credential(provider_id, secret)
+        except (ProviderResponseError, InsecureEndpointError):
+            return None
 
     def interaction_management(self, cycle_id: UUID) -> InteractionManagement:
         # Cheap, stateless wiring over already-constructed adapters/mapping:

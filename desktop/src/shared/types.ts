@@ -58,7 +58,7 @@ export interface ModelDescriptor {
   context_window: number | null;
 }
 
-export type CredentialStatusValue = "configured" | "not_configured";
+export type CredentialStatusValue = "configured" | "invalid" | "not_configured";
 
 export interface CredentialStatus {
   configured: boolean;

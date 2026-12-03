@@ -17,6 +17,9 @@ vi.mock("./api", () => ({
     listByCycle: vi.fn(),
     getCycleSummary: vi.fn(),
     deleteCycle: vi.fn(),
+    getCredentialStatus: vi.fn(),
+    setCredential: vi.fn(),
+    removeCredential: vi.fn(),
   },
 }));
 
@@ -252,5 +255,83 @@ describe("App", () => {
       expect(document.querySelector(".details-panel h2")?.textContent).toBe("Interaction details"),
     );
     expect(screen.getByText("reply a")).toBeInTheDocument();
+  });
+
+  // Settings Refinement expansion, Expected Behavior 8 / AC14-16: entering
+  // Settings must close any open details panel, and returning to the
+  // workspace must preserve the previously selected cycle/conversation.
+  it("closes an open Interaction Details panel when Settings is opened, and preserves the selected cycle on return", async () => {
+    const record = {
+      id: "rec-1",
+      cycle_id: "cycle-1",
+      sequence: 1,
+      request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+      result: { output: "hello", status: "success", metrics: null },
+      created_at: new Date().toISOString(),
+    };
+    vi.mocked(atria.listCycles).mockResolvedValue(["cycle-1"]);
+    vi.mocked(atria.listModels).mockResolvedValue(FAKE_MODELS);
+    vi.mocked(atria.listByCycle).mockResolvedValue([record]);
+    vi.mocked(atria.getCredentialStatus).mockResolvedValue({
+      configured: false,
+      status: "not_configured",
+      masked_preview: null,
+    });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("hi")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText("Interaction details"));
+    await waitFor(() => expect(document.querySelector(".details-panel")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText("Settings"));
+    await waitFor(() => expect(document.querySelector(".settings-screen")).toBeInTheDocument());
+    expect(document.querySelector(".details-panel")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Atria"));
+    await waitFor(() => expect(document.querySelector(".settings-screen")).not.toBeInTheDocument());
+    expect(screen.getAllByText("hi").length).toBeGreaterThan(0);
+    expect(document.querySelector(".details-panel")).not.toBeInTheDocument();
+  });
+
+  it("closes an open Cycle Details panel when Settings is opened", async () => {
+    const record = {
+      id: "rec-1",
+      cycle_id: "cycle-1",
+      sequence: 1,
+      request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+      result: { output: "hello", status: "success", metrics: null },
+      created_at: new Date().toISOString(),
+    };
+    vi.mocked(atria.listCycles).mockResolvedValue(["cycle-1"]);
+    vi.mocked(atria.listModels).mockResolvedValue(FAKE_MODELS);
+    vi.mocked(atria.listByCycle).mockResolvedValue([record]);
+    vi.mocked(atria.getCycleSummary).mockResolvedValue({
+      cycle_id: "cycle-1",
+      models_used: ["gpt-4o-mini"],
+      status: "completed",
+      started_at: new Date().toISOString(),
+      last_activity_at: new Date().toISOString(),
+      total_duration: 1,
+      total_input_tokens: 1,
+      total_output_tokens: 1,
+      total_cost: "0.01",
+      interaction_count: 1,
+    });
+    vi.mocked(atria.getCredentialStatus).mockResolvedValue({
+      configured: false,
+      status: "not_configured",
+      masked_preview: null,
+    });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("hi")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Cycle details" }));
+    await waitFor(() => expect(document.querySelector(".details-panel")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText("Settings"));
+    await waitFor(() => expect(document.querySelector(".settings-screen")).toBeInTheDocument());
+    expect(document.querySelector(".details-panel")).not.toBeInTheDocument();
   });
 });

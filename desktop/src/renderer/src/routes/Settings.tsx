@@ -1,10 +1,16 @@
 import { useEffect, useState } from "react";
 
 import { atria } from "../api";
-import { IconBackArrow } from "../components/icons";
 import type { CredentialStatus } from "../../../shared/types";
 
 const PROVIDERS = ["anthropic", "openai", "google", "perplexity"] as const;
+
+const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  google: "Google",
+  perplexity: "Perplexity",
+};
 
 export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
   const [statuses, setStatuses] = useState<Record<string, CredentialStatus>>({});
@@ -56,69 +62,95 @@ export default function Settings({ onBackToChat }: { onBackToChat(): void }) {
   return (
     <div className="settings-screen">
       <nav className="settings-nav">
-        <div className="settings-back" onClick={onBackToChat}>
-          <IconBackArrow /> Back to chat
-        </div>
-        <div>Providers</div>
+        <button type="button" className="settings-logo" onClick={onBackToChat}>
+          Atria
+        </button>
+        <p className="settings-section-label">SETTINGS</p>
+        <div className="settings-nav-item active">Providers</div>
       </nav>
       <div className="settings-content">
-        {error && <div className="error-banner">{error}</div>}
-        <p>API keys are stored in the macOS Keychain and never written to the interaction record.</p>
-        {PROVIDERS.map((providerId) => {
-          const status = statuses[providerId];
-          return (
-            <div className="provider-row card" key={providerId}>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <strong>{providerId}</strong>
-                {status && (
-                  <span
-                    className={`status-badge ${status.configured ? "configured" : "not-configured"}`}
-                  >
-                    {status.configured ? "Configured" : "Not configured"}
-                  </span>
-                )}
-              </div>
-              {status?.configured && !editing[providerId] ? (
-                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <input value={status.masked_preview ?? ""} readOnly />
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setEditing((prev) => ({ ...prev, [providerId]: true }))}
-                  >
-                    Replace
-                  </button>
-                  <button type="button" className="btn btn-danger" onClick={() => handleRemove(providerId)}>
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <input
-                    type="password"
-                    placeholder="Paste API key"
-                    value={drafts[providerId] ?? ""}
-                    onChange={(event) =>
-                      setDrafts((prev) => ({ ...prev, [providerId]: event.target.value }))
-                    }
-                  />
-                  <button type="button" className="btn btn-primary" onClick={() => handleSave(providerId)}>
-                    Save key
-                  </button>
-                  {status?.configured && (
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => setEditing((prev) => ({ ...prev, [providerId]: false }))}
+        <div className="settings-content-inner">
+          {error && <div className="error-banner">{error}</div>}
+          <p className="settings-storage-notice">
+            API keys are stored securely in your operating system's credential manager (macOS
+            Keychain or Windows Credential Manager) and never written to the interaction record.
+          </p>
+          {PROVIDERS.map((providerId) => {
+            const status = statuses[providerId];
+            const label = PROVIDER_LABELS[providerId];
+            const isInvalid = status?.status === "invalid";
+            const isStored = status?.configured ?? false;
+            return (
+              <div className="provider-card card" key={providerId}>
+                <div className="provider-card-header">
+                  <span className="provider-card-name">{label}</span>
+                  {status && (
+                    <span
+                      className={`status-badge ${
+                        isInvalid ? "invalid" : isStored ? "configured" : "not-configured"
+                      }`}
                     >
-                      Cancel
-                    </button>
+                      {isInvalid ? "Key invalid" : isStored ? "Connected" : "Not configured"}
+                    </span>
                   )}
                 </div>
-              )}
-            </div>
-          );
-        })}
+                {isStored && !editing[providerId] ? (
+                  <>
+                    <div className="provider-card-row">
+                      <input
+                        className={isInvalid ? "invalid" : ""}
+                        value={status.masked_preview ?? ""}
+                        readOnly
+                      />
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => setEditing((prev) => ({ ...prev, [providerId]: true }))}
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => handleRemove(providerId)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    {isInvalid && (
+                      <p className="provider-card-error">
+                        The provider rejected this key. Replace it to keep using {label} models.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="provider-card-row">
+                    <input
+                      type="password"
+                      placeholder="Paste API key"
+                      value={drafts[providerId] ?? ""}
+                      onChange={(event) =>
+                        setDrafts((prev) => ({ ...prev, [providerId]: event.target.value }))
+                      }
+                    />
+                    <button type="button" className="btn btn-primary" onClick={() => handleSave(providerId)}>
+                      Save key
+                    </button>
+                    {isStored && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => setEditing((prev) => ({ ...prev, [providerId]: false }))}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -57,6 +57,7 @@ from adapters.providers._openai_compatible import (
     require_https_or_loopback,
     send_request,
 )
+from adapters.providers._openai_compatible import validate_credential as _validate_credential
 
 __all__ = [
     "AIProviderAdapter",
@@ -64,9 +65,15 @@ __all__ = [
     "ProviderResponseError",
     "PRICING_PER_MILLION_TOKENS",
     "DEFAULT_TIMEOUT",
+    "DEFAULT_VALIDATION_MODEL_ID",
 ]
 
 DEFAULT_TIMEOUT = 30.0
+
+# A fixed, minimal-cost model id used only to probe whether a stored secret is
+# accepted (Settings Refinement expansion) — not a user-selectable model;
+# unrelated to PRICING_PER_MILLION_TOKENS/AVAILABLE_MODELS.
+DEFAULT_VALIDATION_MODEL_ID = "gpt-4o-mini"
 
 # USD per 1,000,000 tokens. Public OpenAI pricing, recorded here only to
 # derive ExecutionMetrics.cost from the token usage OpenAI's response
@@ -115,6 +122,16 @@ class AIProviderAdapter(AIProviderPort):
 
     def _send_request(self, prepared_request: httpx.Request) -> httpx.Response:
         return send_request(self._client, prepared_request)
+
+    def validate_credential(self, provider_id: str, secret: str) -> bool:
+        try:
+            configuration = self._providers[provider_id]
+        except KeyError:
+            raise KeyError(f"no ProviderConfiguration registered for {provider_id!r}") from None
+        require_https_or_loopback(configuration.endpoint, provider_id)
+        return _validate_credential(
+            self._client, configuration.endpoint, secret, DEFAULT_VALIDATION_MODEL_ID, self._timeout
+        )
 
     def _normalize_response(self, response: httpx.Response, model_id: str) -> InteractionResult:
         payload, output = parse_chat_completion_response(response)
