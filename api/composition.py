@@ -99,12 +99,18 @@ class Composition:
 
         A None here is a signal about THIS ONE validation attempt — it
         carries no instruction about a DIFFERENT, previously recorded
-        outcome for the same reference. A caller that is re-validating the
-        secret currently on record (e.g. on a live auth rejection) must
-        leave that prior outcome unchanged on None, per Settings Refinement
-        Expected Behavior 6. A caller that has just replaced the secret
-        itself (api/handlers.py::set_credential) already clears the
-        predecessor's outcome before calling this, precisely so a None here
+        outcome for the same reference. set_credential (api/handlers.py),
+        the only caller today, leaves the just-cleared "never validated"
+        state as-is on None — it never calls this to re-validate an
+        already-recorded outcome. Per Settings Refinement Expected
+        Behavior 6, a future caller that DOES re-validate the secret
+        currently on record (e.g. a periodic re-check, if ever added) must
+        leave that prior outcome unchanged on None, the same way
+        core/interaction/operations.py's opportunistic capture records a
+        rejection directly via set_validation rather than through this
+        method. A caller that has just replaced the secret itself already
+        clears the predecessor's outcome before calling this, precisely so
+        a None here
         is never mistaken for "the old secret's state still applies."
         """
         if provider_id not in self._VALIDATABLE_PROVIDERS:
