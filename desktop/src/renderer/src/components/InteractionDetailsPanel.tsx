@@ -1,18 +1,18 @@
-import { useState } from "react";
-
-import { IconChevronDown, IconClose } from "./icons";
+import { IconClose } from "./icons";
 import MessageContent from "./MessageContent";
 import { downloadBlob, formatRecordAsMarkdown } from "../lib/export";
 import type { InteractionRecord } from "../../../shared/types";
 
 interface Props {
   record: InteractionRecord;
+  /** Derived, caller-computed classification of `record`'s position within
+      its own cycle (Increment 14 Open Decisions 4) — not stored or
+      re-derived here. */
+  interactionType: "clean" | "unclean";
   onClose(): void;
 }
 
-export default function InteractionDetailsPanel({ record, onClose }: Props) {
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
-
+export default function InteractionDetailsPanel({ record, interactionType, onClose }: Props) {
   return (
     <aside className="details-panel">
       <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -24,10 +24,32 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
 
       <section>
         <h3>Overview</h3>
-        <div>Provider: {record.request.provider_id}</div>
-        <div>Model: {record.request.model_id}</div>
-        <div>Status: {record.result?.status ?? "pending"}</div>
-        <div>ID: {record.id}</div>
+        <div className="detail-row">
+          <span className="detail-row-label">Provider</span>
+          <span className="detail-row-value">{record.request.provider_id}</span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-row-label">Model</span>
+          <span className="detail-row-value">{record.request.model_id}</span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-row-label">Type</span>
+          <span className="detail-row-value">
+            {interactionType === "clean" ? "Clean interaction" : "Unclean interaction"}
+          </span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-row-label">Status</span>
+          <span className="detail-row-value">{record.result?.status ?? "pending"}</span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-row-label">Created</span>
+          <span className="detail-row-value">{record.created_at}</span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-row-label">ID</span>
+          <span className="detail-row-value">{record.id}</span>
+        </div>
       </section>
 
       {record.result?.metrics && (
@@ -35,15 +57,15 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
           <h3>Metrics</h3>
           <div className="stat-tile-grid">
             <div className="stat-tile">
-              <div className="stat-tile-label">Duration</div>
+              <div className="stat-tile-label">Time</div>
               <div className="stat-tile-value">{record.result.metrics.duration.toFixed(2)} s</div>
             </div>
             <div className="stat-tile">
-              <div className="stat-tile-label">Input tokens</div>
+              <div className="stat-tile-label">Input</div>
               <div className="stat-tile-value">{record.result.metrics.input_tokens}</div>
             </div>
             <div className="stat-tile">
-              <div className="stat-tile-label">Output tokens</div>
+              <div className="stat-tile-label">Output</div>
               <div className="stat-tile-value">{record.result.metrics.output_tokens}</div>
             </div>
             <div className="stat-tile">
@@ -56,13 +78,17 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
 
       <section>
         <h3>Input</h3>
-        <MessageContent content={record.request.input} />
+        <div className="details-panel-content-box">
+          <MessageContent content={record.request.input} />
+        </div>
       </section>
 
       {record.result && (
         <section>
           <h3>Output</h3>
-          <MessageContent content={record.result.output} />
+          <div className="details-panel-content-box">
+            <MessageContent content={record.result.output} />
+          </div>
         </section>
       )}
 
@@ -75,71 +101,20 @@ export default function InteractionDetailsPanel({ record, onClose }: Props) {
         <div>Credential: macOS Keychain</div>
       </section>
 
-      <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
+      <div className="details-panel-actions">
+        <button type="button" className="btn" onClick={() => exportAsMarkdownFile(record)}>
+          Export .md
+        </button>
+        <button type="button" className="btn" onClick={() => exportAsJsonFile(record)}>
+          Export .json
+        </button>
         <button
           type="button"
-          className="btn"
+          className="btn btn-secondary"
           onClick={() => navigator.clipboard.writeText(JSON.stringify(record))}
         >
           Copy record
         </button>
-        <div
-          className="export-selector"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") setExportMenuOpen(false);
-          }}
-        >
-          <button
-            type="button"
-            className="export-selector-trigger btn"
-            onClick={() => setExportMenuOpen((value) => !value)}
-          >
-            Export
-            <IconChevronDown />
-          </button>
-          {exportMenuOpen && (
-            <div className="export-selector-popover" role="listbox" aria-label="Export format">
-              <div
-                role="option"
-                aria-selected={false}
-                tabIndex={0}
-                className="export-selector-row"
-                onClick={() => {
-                  exportAsJsonFile(record);
-                  setExportMenuOpen(false);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    exportAsJsonFile(record);
-                    setExportMenuOpen(false);
-                  }
-                }}
-              >
-                JSON
-              </div>
-              <div
-                role="option"
-                aria-selected={false}
-                tabIndex={0}
-                className="export-selector-row"
-                onClick={() => {
-                  exportAsMarkdownFile(record);
-                  setExportMenuOpen(false);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    exportAsMarkdownFile(record);
-                    setExportMenuOpen(false);
-                  }
-                }}
-              >
-                Markdown
-              </div>
-            </div>
-          )}
-        </div>
         {/* No "Delete" action: this increment exposes no record-deletion
             operation (the Scope/Resolved Decisions permit exactly one new
             core/ports/ addition, list_cycles(), and a delete capability is
