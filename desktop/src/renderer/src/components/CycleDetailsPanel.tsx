@@ -9,7 +9,7 @@ interface Props {
   cycleId: string;
   models: ModelDescriptor[];
   onClose(): void;
-  onViewDetails(recordId: string): void;
+  onViewDetails(record: InteractionRecord): void;
   /** Invoked after a successful delete, so the caller can close this panel
       and refresh the sidebar's cycle list (Expected Behavior item 10). */
   onDeleted(cycleId: string): void;
@@ -24,6 +24,7 @@ const STATUS_LABEL: Record<CycleSummary["status"], string> = {
 export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDetails, onDeleted }: Props) {
   const [summary, setSummary] = useState<CycleSummary | null>(null);
   const [records, setRecords] = useState<InteractionRecord[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     // Fetched independently of App.tsx's `records` state (which tracks only
@@ -33,14 +34,20 @@ export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDeta
     let cancelled = false;
     setSummary(null);
     setRecords([]);
+    setError(null);
     (async () => {
-      const [fetchedSummary, fetchedRecords] = await Promise.all([
-        atria.getCycleSummary(cycleId),
-        atria.listByCycle(cycleId),
-      ]);
-      if (cancelled) return;
-      setSummary(fetchedSummary);
-      setRecords(fetchedRecords);
+      try {
+        const [fetchedSummary, fetchedRecords] = await Promise.all([
+          atria.getCycleSummary(cycleId),
+          atria.listByCycle(cycleId),
+        ]);
+        if (cancelled) return;
+        setSummary(fetchedSummary);
+        setRecords(fetchedRecords);
+      } catch (err) {
+        if (cancelled) return;
+        setError((err as Error).message);
+      }
     })();
     return () => {
       cancelled = true;
@@ -56,9 +63,28 @@ export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDeta
 
   const handleDelete = async () => {
     if (!window.confirm("Delete this cycle? This cannot be undone.")) return;
-    await atria.deleteCycle(cycleId);
+    try {
+      await atria.deleteCycle(cycleId);
+    } catch (err) {
+      setError((err as Error).message);
+      return;
+    }
     onDeleted(cycleId);
   };
+
+  if (error) {
+    return (
+      <aside className="details-panel">
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <h2>Cycle details</h2>
+          <button type="button" className="btn" onClick={onClose} aria-label="Close">
+            <IconClose />
+          </button>
+        </div>
+        <div className="error-banner">{error}</div>
+      </aside>
+    );
+  }
 
   if (!summary) {
     return (
@@ -178,11 +204,11 @@ export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDeta
                 className="view-details-link"
                 role="button"
                 tabIndex={0}
-                onClick={() => onViewDetails(record.id)}
+                onClick={() => onViewDetails(record)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
-                    onViewDetails(record.id);
+                    onViewDetails(record);
                   }
                 }}
               >

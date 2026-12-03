@@ -190,4 +190,67 @@ describe("App", () => {
 
     confirmSpy.mockRestore();
   });
+
+  // Regression (review finding, Increment 15): "View details" from a
+  // CycleDetailsPanel whose cycle is no longer the active cycle must still
+  // open InteractionDetailsPanel with that exact record — not silently
+  // render nothing because the record isn't in App.tsx's active-cycle
+  // `records` state. Fixed by passing the full record through onViewDetails
+  // instead of looking it up by id afterward.
+  it("opens Interaction Details for a record from a CycleDetailsPanel whose cycle is no longer active", async () => {
+    const recordA = {
+      id: "rec-a",
+      cycle_id: "cycle-a",
+      sequence: 1,
+      request: { input: "message a", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+      result: { output: "reply a", status: "success", metrics: null },
+      created_at: new Date().toISOString(),
+    };
+    const recordB = {
+      id: "rec-b",
+      cycle_id: "cycle-b",
+      sequence: 1,
+      request: { input: "message b", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+      result: { output: "reply b", status: "success", metrics: null },
+      created_at: new Date().toISOString(),
+    };
+    vi.mocked(atria.listModels).mockResolvedValue(FAKE_MODELS);
+    vi.mocked(atria.listCycles).mockResolvedValue(["cycle-a", "cycle-b"]);
+    vi.mocked(atria.listByCycle).mockImplementation(async (cycleId: string) =>
+      cycleId === "cycle-a" ? [recordA] : cycleId === "cycle-b" ? [recordB] : [],
+    );
+    vi.mocked(atria.getCycleSummary).mockResolvedValue({
+      cycle_id: "cycle-a",
+      models_used: ["gpt-4o-mini"],
+      status: "completed",
+      started_at: new Date().toISOString(),
+      last_activity_at: new Date().toISOString(),
+      total_duration: 1,
+      total_input_tokens: 1,
+      total_output_tokens: 1,
+      total_cost: "0.01",
+      interaction_count: 1,
+    });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("message a")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("message a"));
+    await waitFor(() => expect(screen.getAllByText("message a").length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getByRole("button", { name: "Cycle details" }));
+    await waitFor(() => expect(screen.getByText("#1")).toBeInTheDocument());
+
+    // Switch the active cycle away from cycle-a while its CycleDetailsPanel
+    // remains open (Expected Behavior item 8: the panel keeps showing its
+    // own already-fetched cycle-a data).
+    fireEvent.click(screen.getByText("message b"));
+    await waitFor(() => expect(screen.getAllByText("message b").length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getByText("View details"));
+
+    await waitFor(() =>
+      expect(document.querySelector(".details-panel h2")?.textContent).toBe("Interaction details"),
+    );
+    expect(screen.getByText("reply a")).toBeInTheDocument();
+  });
 });

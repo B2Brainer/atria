@@ -15,7 +15,7 @@ export default function App() {
   const [activeCycleId, setActiveCycleId] = useState<string>(() => crypto.randomUUID());
   const [records, setRecords] = useState<InteractionRecord[]>([]);
   const [models, setModels] = useState<ModelDescriptor[]>([]);
-  const [detailsRecordId, setDetailsRecordId] = useState<string | null>(null);
+  const [detailsRecord, setDetailsRecord] = useState<InteractionRecord | null>(null);
   const [cycleDetailsId, setCycleDetailsId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,17 +86,18 @@ export default function App() {
     [activeCycleId, refreshCycles, refreshRecords],
   );
 
-  const detailsRecord = records.find((record) => record.id === detailsRecordId) ?? null;
-
   // Mutual exclusion (Expected Behavior item 9): opening one details panel
-  // always closes the other — at most one is ever rendered.
-  const handleViewDetails = useCallback((recordId: string) => {
+  // always closes the other — at most one is ever rendered. The full record
+  // is stored directly (not looked up by id in `records`, which only tracks
+  // the active cycle) so "View details" from a non-active cycle's
+  // CycleDetailsPanel resolves correctly instead of silently finding nothing.
+  const handleViewDetails = useCallback((record: InteractionRecord) => {
     setCycleDetailsId(null);
-    setDetailsRecordId(recordId);
+    setDetailsRecord(record);
   }, []);
 
   const handleViewCycleDetails = useCallback((cycleId: string) => {
-    setDetailsRecordId(null);
+    setDetailsRecord(null);
     setCycleDetailsId(cycleId);
   }, []);
 
@@ -134,7 +135,7 @@ export default function App() {
         <InteractionDetailsPanel
           record={detailsRecord}
           interactionType={detailsRecord.sequence === 1 ? "clean" : "unclean"}
-          onClose={() => setDetailsRecordId(null)}
+          onClose={() => setDetailsRecord(null)}
         />
       )}
       {cycleDetailsId && (

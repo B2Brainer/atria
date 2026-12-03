@@ -42,6 +42,8 @@ class InteractionRecordManagement:
 
     def get_cycle_summary(self, cycle_id: UUID) -> CycleSummary:
         records = self.list_by_cycle(cycle_id)
+        if not records:
+            raise LookupError(f"no records for cycle {cycle_id}")
 
         models_used: list[str] = []
         for record in records:

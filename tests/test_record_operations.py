@@ -3,6 +3,7 @@
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
 from core.interaction.models import ExecutionMetrics, InteractionRequest, InteractionResult
 from core.records.models import InteractionRecord
 from core.records.operations import InteractionRecordManagement
@@ -183,6 +184,14 @@ def test_get_cycle_summary_status_is_error_when_latest_record_denotes_an_error()
     )
 
     assert records.get_cycle_summary(cycle_id).status == "error"
+
+
+def test_get_cycle_summary_raises_for_a_cycle_with_no_records():
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+
+    with pytest.raises(LookupError):
+        records.get_cycle_summary(uuid4())
 
 
 def test_delete_cycle_delegates_to_persistence_port():

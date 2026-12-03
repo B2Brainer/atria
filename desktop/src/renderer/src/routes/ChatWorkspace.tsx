@@ -15,7 +15,7 @@ interface Props {
   onSelectCycle(cycleId: string): void;
   onOpenSettings(): void;
   onSubmit(input: string, providerId: string, modelId: string): Promise<void>;
-  onViewDetails(recordId: string): void;
+  onViewDetails(record: InteractionRecord): void;
   onViewCycleDetails(cycleId: string): void;
 }
 
@@ -210,11 +210,11 @@ export default function ChatWorkspace({
                       className="view-details-link"
                       role="button"
                       tabIndex={0}
-                      onClick={() => onViewDetails(record.id)}
+                      onClick={() => onViewDetails(record)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          onViewDetails(record.id);
+                          onViewDetails(record);
                         }
                       }}
                     >

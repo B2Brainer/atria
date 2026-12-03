@@ -614,6 +614,6 @@ describe("ChatWorkspace", () => {
 
     expect(screen.queryByText("View details")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Interaction details"));
-    expect(onViewDetails).toHaveBeenCalledWith("rec-1");
+    expect(onViewDetails).toHaveBeenCalledWith(expect.objectContaining({ id: "rec-1" }));
   });
 });

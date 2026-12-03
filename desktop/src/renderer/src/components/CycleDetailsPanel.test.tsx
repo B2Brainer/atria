@@ -113,7 +113,7 @@ describe("CycleDetailsPanel", () => {
     const links = screen.getAllByText("View details");
     fireEvent.click(links[1]);
 
-    expect(onViewDetails).toHaveBeenCalledWith("rec-2");
+    expect(onViewDetails).toHaveBeenCalledWith(expect.objectContaining({ id: "rec-2" }));
     expect(onViewDetails).toHaveBeenCalledTimes(1);
   });
 
