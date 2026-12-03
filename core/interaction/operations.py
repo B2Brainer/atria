@@ -51,8 +51,14 @@ class InteractionManagement:
             # credential's validity, so Settings can reflect an auth
             # rejection without the user needing to revisit it there. This
             # does not change initiate()'s existing failure contract — the
-            # exception still propagates to the caller unchanged.
-            self._credentials.set_validation(configuration.credential_reference, False)
+            # exception still propagates to the caller unchanged, even if
+            # this best-effort side effect itself fails (e.g. a credential
+            # store write error): the real auth rejection the caller needs
+            # must never be masked by a secondary failure in recording it.
+            try:
+                self._credentials.set_validation(configuration.credential_reference, False)
+            except Exception:
+                pass
             raise
         return self._assemble_record(clean_request, result)
 

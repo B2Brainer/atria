@@ -74,16 +74,33 @@ class Composition:
             return FakeCredentialAdapter()
         return real_credential_adapter(config.keychain_service())
 
+    # Providers with a real, wire-compatible AIProviderPort implementation
+    # that validate_credential() can meaningfully probe. "openai" is the
+    # only provider AIProviderAdapter's OpenAI Chat Completions wire shape
+    # actually matches; "perplexity" has its own, equally real adapter.
+    # "anthropic"/"google" (and any future provider_id not in this set) have
+    # a stored ProviderConfiguration/credential slot but no real execution
+    # path yet (AVAILABLE_MODELS never lists them — see
+    # adapters/providers/catalog.py) — probing them through the OpenAI wire
+    # shape would send a request their real API does not accept regardless
+    # of whether the stored secret is valid, which risks the exact
+    # false-invalid outcome this capability exists to avoid.
+    _VALIDATABLE_PROVIDERS = frozenset({"openai", "perplexity"})
+
     def validate_credential(self, provider_id: str, secret: str) -> bool | None:
         """Validates `secret` against the real provider for `provider_id`.
 
-        Returns True/False on a conclusive provider response, or None when
-        the attempt was inconclusive (any failure other than an auth-shaped
-        401/403 rejection — a network error, a 5xx, Perplexity's own
-        402/404 "model unavailable" cases, or a misconfigured non-HTTPS
-        endpoint) — callers must leave any prior validation outcome
-        unchanged on None, per Settings Refinement Expected Behavior 6.
+        Returns True/False on a conclusive provider response, None when the
+        attempt was inconclusive (any failure other than an auth-shaped
+        rejection — a network error, a 5xx, Perplexity's own
+        402/403/404 "model unavailable" cases, a misconfigured non-HTTPS
+        endpoint), and None unconditionally for a provider_id with no real
+        wire-compatible adapter (see _VALIDATABLE_PROVIDERS). Callers must
+        leave any prior validation outcome unchanged on None, per Settings
+        Refinement Expected Behavior 6.
         """
+        if provider_id not in self._VALIDATABLE_PROVIDERS:
+            return None
         try:
             if provider_id == "perplexity":
                 return self.perplexity_adapter.validate_credential(secret)

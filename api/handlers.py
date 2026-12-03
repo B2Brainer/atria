@@ -113,10 +113,17 @@ class Handlers:
     def set_credential(self, provider_id: str, secret: str) -> dict:
         reference = self._provider_credential_reference(provider_id)
         self._composition.credentials.store(reference, secret)
+        # A new secret has no known rejection yet: clear any validation
+        # marker the PRIOR secret left behind before validating the new one.
+        # Without this, a Replace whose own validation outcome is
+        # inconclusive (None) would silently inherit the old secret's
+        # "invalid" marker and display "Key invalid" for a brand-new,
+        # never-rejected key (review finding, Settings Refinement PR gate).
+        self._composition.credentials.clear_validation(reference)
         # Validate immediately so the very next get_credential_status call
         # reflects the outcome without a further round trip (Settings
         # Refinement Expected Behavior 4). An inconclusive outcome (None)
-        # leaves any prior recorded validation state untouched.
+        # leaves the just-cleared (i.e. "never validated") state as-is.
         outcome = self._composition.validate_credential(provider_id, secret)
         if outcome is not None:
             self._composition.credentials.set_validation(reference, outcome)

@@ -31,6 +31,7 @@ def composition(tmp_path, monkeypatch):
     composition.provider_adapter._client = mock_client
     composition.perplexity_adapter._client = mock_client
     yield composition
+    mock_client.close()
     for provider_id in composition.providers:
         try:
             composition.credentials.delete(composition.providers[provider_id].credential_reference)

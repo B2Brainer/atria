@@ -58,19 +58,39 @@ def test_set_credential_with_accepting_validation_reports_configured(handlers, c
 def test_set_credential_with_inconclusive_validation_leaves_prior_state_unchanged(
     handlers, composition
 ):
-    # First store+validate as invalid.
+    # Expected Behavior 6's "leaves the last known validation outcome
+    # unchanged" on an inconclusive signal is scoped to a SINGLE secret:
+    # re-querying status without an intervening Save must not flip an
+    # already-recorded outcome. It is NOT scoped across a Replace, where
+    # "the last known validation outcome" belongs to a secret that no
+    # longer exists -- see the sibling test below (PR gate review finding)
+    # for why a brand-new secret must not inherit its predecessor's mark.
     _stub_validate(composition, "openai", False)
     handlers.set_credential("openai", "bad-secret")
     assert handlers.get_credential_status("openai")["status"] == "invalid"
 
-    # Replace with a new secret, but this time validation is inconclusive
-    # (None) -- the prior "invalid" outcome must NOT be silently cleared to
-    # "configured": Expected Behavior 4/6 require the last known outcome
-    # stays untouched on an inconclusive signal.
+    # No new Save happened -- repeated status reads must not themselves
+    # re-validate or otherwise change the recorded outcome.
+    assert handlers.get_credential_status("openai")["status"] == "invalid"
+
+
+def test_replace_with_inconclusive_validation_does_not_inherit_the_old_secrets_invalid_mark(
+    handlers, composition
+):
+    # Review finding (PR gate, cross-family panel): a Replace whose own
+    # validation is inconclusive must not display "Key invalid" for a
+    # brand-new, never-rejected secret just because the SECRET IT REPLACED
+    # had been marked invalid. set_credential clears any stale marker
+    # before validating the new secret, so an inconclusive outcome here
+    # defers to "never validated" (configured), not "invalid".
+    _stub_validate(composition, "openai", False)
+    handlers.set_credential("openai", "bad-secret")
+    assert handlers.get_credential_status("openai")["status"] == "invalid"
+
     _stub_validate(composition, "openai", None)
     handlers.set_credential("openai", "another-secret")
 
-    assert handlers.get_credential_status("openai")["status"] == "invalid"
+    assert handlers.get_credential_status("openai")["status"] == "configured"
 
 
 def test_remove_credential_clears_invalid_state_so_restore_is_configured(handlers, composition):
@@ -137,3 +157,61 @@ def test_all_four_providers_support_the_full_status_lifecycle(handlers, composit
 
     handlers.remove_credential(provider_id)
     assert handlers.get_credential_status(provider_id)["status"] == "not_configured"
+
+
+def test_set_credential_end_to_end_through_the_real_openai_adapter_on_a_401(
+    handlers, composition
+):
+    # Review finding (PR gate): the other tests in this module stub
+    # Composition.validate_credential entirely, never exercising the real
+    # AIProviderAdapter.validate_credential -> send_request path through
+    # Handlers.set_credential. This drives that full chain with a real
+    # httpx.MockTransport response, independently of Composition's own
+    # transport swap in the `composition` fixture.
+    import httpx
+
+    def _reject(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "invalid api key"})
+
+    composition.provider_adapter._client = httpx.Client(transport=httpx.MockTransport(_reject))
+
+    handlers.set_credential("openai", "bad-real-secret")
+
+    assert handlers.get_credential_status("openai")["status"] == "invalid"
+
+
+def test_set_credential_end_to_end_through_the_real_openai_adapter_on_a_200(
+    handlers, composition
+):
+    import httpx
+
+    def _accept(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    composition.provider_adapter._client = httpx.Client(transport=httpx.MockTransport(_accept))
+
+    handlers.set_credential("openai", "good-real-secret")
+
+    assert handlers.get_credential_status("openai")["status"] == "configured"
+
+
+def test_set_credential_skips_validation_entirely_for_a_provider_with_no_real_adapter(
+    handlers, composition
+):
+    # Review finding (PR gate): anthropic/google have a stored
+    # ProviderConfiguration/credential slot but no real, wire-compatible
+    # AIProviderPort implementation -- probing them through the generic
+    # OpenAI-shaped adapter would send a request their real API does not
+    # accept regardless of secret validity, risking a false "invalid".
+    # Composition.validate_credential must return None unconditionally for
+    # these, never reaching the (here, deliberately-poisoned) transport.
+    import httpx
+
+    def _poison(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("validate_credential must not probe a non-validatable provider")
+
+    composition.provider_adapter._client = httpx.Client(transport=httpx.MockTransport(_poison))
+
+    handlers.set_credential("anthropic", "some-secret")
+
+    assert handlers.get_credential_status("anthropic")["status"] == "configured"
