@@ -10,6 +10,7 @@ it assembles into); multiple clean interactions may be initiated against the
 same cycle, each isolated from residual state carried by the previous ones.
 """
 
+import logging
 from collections.abc import Mapping
 from uuid import UUID
 
@@ -23,6 +24,8 @@ from core.ports.credentials import CredentialPort
 from core.ports.provider import AIProviderPort, ProviderAuthenticationError
 from core.records.models import InteractionRecord
 from core.records.operations import InteractionRecordManagement
+
+logger = logging.getLogger(__name__)
 
 
 class InteractionManagement:
@@ -58,7 +61,12 @@ class InteractionManagement:
             try:
                 self._credentials.set_validation(configuration.credential_reference, False)
             except Exception:
-                pass
+                logger.warning(
+                    "failed to record credential validation state for %r after an "
+                    "auth rejection (side effect only; the original error still propagates)",
+                    configuration.credential_reference,
+                    exc_info=True,
+                )
             raise
         return self._assemble_record(clean_request, result)
 

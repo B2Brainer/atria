@@ -95,9 +95,17 @@ class Composition:
         rejection — a network error, a 5xx, Perplexity's own
         402/403/404 "model unavailable" cases, a misconfigured non-HTTPS
         endpoint), and None unconditionally for a provider_id with no real
-        wire-compatible adapter (see _VALIDATABLE_PROVIDERS). Callers must
-        leave any prior validation outcome unchanged on None, per Settings
-        Refinement Expected Behavior 6.
+        wire-compatible adapter (see _VALIDATABLE_PROVIDERS).
+
+        A None here is a signal about THIS ONE validation attempt — it
+        carries no instruction about a DIFFERENT, previously recorded
+        outcome for the same reference. A caller that is re-validating the
+        secret currently on record (e.g. on a live auth rejection) must
+        leave that prior outcome unchanged on None, per Settings Refinement
+        Expected Behavior 6. A caller that has just replaced the secret
+        itself (api/handlers.py::set_credential) already clears the
+        predecessor's outcome before calling this, precisely so a None here
+        is never mistaken for "the old secret's state still applies."
         """
         if provider_id not in self._VALIDATABLE_PROVIDERS:
             return None

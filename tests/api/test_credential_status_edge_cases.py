@@ -55,7 +55,7 @@ def test_set_credential_with_accepting_validation_reports_configured(handlers, c
     assert handlers.get_credential_status("openai")["status"] == "configured"
 
 
-def test_set_credential_with_inconclusive_validation_leaves_prior_state_unchanged(
+def test_repeated_status_reads_do_not_themselves_change_a_recorded_outcome(
     handlers, composition
 ):
     # Expected Behavior 6's "leaves the last known validation outcome
@@ -173,11 +173,12 @@ def test_set_credential_end_to_end_through_the_real_openai_adapter_on_a_401(
     def _reject(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"error": "invalid api key"})
 
-    composition.provider_adapter._client = httpx.Client(transport=httpx.MockTransport(_reject))
+    with httpx.Client(transport=httpx.MockTransport(_reject)) as client:
+        composition.provider_adapter._client = client
 
-    handlers.set_credential("openai", "bad-real-secret")
+        handlers.set_credential("openai", "bad-real-secret")
 
-    assert handlers.get_credential_status("openai")["status"] == "invalid"
+        assert handlers.get_credential_status("openai")["status"] == "invalid"
 
 
 def test_set_credential_end_to_end_through_the_real_openai_adapter_on_a_200(
@@ -188,11 +189,12 @@ def test_set_credential_end_to_end_through_the_real_openai_adapter_on_a_200(
     def _accept(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
 
-    composition.provider_adapter._client = httpx.Client(transport=httpx.MockTransport(_accept))
+    with httpx.Client(transport=httpx.MockTransport(_accept)) as client:
+        composition.provider_adapter._client = client
 
-    handlers.set_credential("openai", "good-real-secret")
+        handlers.set_credential("openai", "good-real-secret")
 
-    assert handlers.get_credential_status("openai")["status"] == "configured"
+        assert handlers.get_credential_status("openai")["status"] == "configured"
 
 
 def test_set_credential_skips_validation_entirely_for_a_provider_with_no_real_adapter(
@@ -210,8 +212,9 @@ def test_set_credential_skips_validation_entirely_for_a_provider_with_no_real_ad
     def _poison(request: httpx.Request) -> httpx.Response:
         raise AssertionError("validate_credential must not probe a non-validatable provider")
 
-    composition.provider_adapter._client = httpx.Client(transport=httpx.MockTransport(_poison))
+    with httpx.Client(transport=httpx.MockTransport(_poison)) as client:
+        composition.provider_adapter._client = client
 
-    handlers.set_credential("anthropic", "some-secret")
+        handlers.set_credential("anthropic", "some-secret")
 
-    assert handlers.get_credential_status("anthropic")["status"] == "configured"
+        assert handlers.get_credential_status("anthropic")["status"] == "configured"
