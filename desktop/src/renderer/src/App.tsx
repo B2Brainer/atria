@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { atria } from "./api";
+import CycleDetailsPanel from "./components/CycleDetailsPanel";
 import InteractionDetailsPanel from "./components/InteractionDetailsPanel";
 import ChatWorkspace from "./routes/ChatWorkspace";
 import Settings from "./routes/Settings";
@@ -14,7 +15,8 @@ export default function App() {
   const [activeCycleId, setActiveCycleId] = useState<string>(() => crypto.randomUUID());
   const [records, setRecords] = useState<InteractionRecord[]>([]);
   const [models, setModels] = useState<ModelDescriptor[]>([]);
-  const [detailsRecordId, setDetailsRecordId] = useState<string | null>(null);
+  const [detailsRecord, setDetailsRecord] = useState<InteractionRecord | null>(null);
+  const [cycleDetailsId, setCycleDetailsId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refreshCycles = useCallback(async () => {
@@ -84,7 +86,31 @@ export default function App() {
     [activeCycleId, refreshCycles, refreshRecords],
   );
 
-  const detailsRecord = records.find((record) => record.id === detailsRecordId) ?? null;
+  // Mutual exclusion (Expected Behavior item 9): opening one details panel
+  // always closes the other — at most one is ever rendered. The full record
+  // is stored directly (not looked up by id in `records`, which only tracks
+  // the active cycle) so "View details" from a non-active cycle's
+  // CycleDetailsPanel resolves correctly instead of silently finding nothing.
+  const handleViewDetails = useCallback((record: InteractionRecord) => {
+    setCycleDetailsId(null);
+    setDetailsRecord(record);
+  }, []);
+
+  const handleViewCycleDetails = useCallback((cycleId: string) => {
+    setDetailsRecord(null);
+    setCycleDetailsId(cycleId);
+  }, []);
+
+  const handleCycleDeleted = useCallback(
+    (deletedCycleId: string) => {
+      setCycleDetailsId(null);
+      void refreshCycles();
+      if (deletedCycleId === activeCycleId) {
+        setRecords([]);
+      }
+    },
+    [activeCycleId, refreshCycles],
+  );
 
   return (
     <div className="app-shell">
@@ -99,7 +125,8 @@ export default function App() {
           onSelectCycle={handleSelectCycle}
           onOpenSettings={() => setRoute("settings")}
           onSubmit={handleSubmit}
-          onViewDetails={setDetailsRecordId}
+          onViewDetails={handleViewDetails}
+          onViewCycleDetails={handleViewCycleDetails}
         />
       ) : (
         <Settings onBackToChat={() => setRoute("chat")} />
@@ -108,7 +135,16 @@ export default function App() {
         <InteractionDetailsPanel
           record={detailsRecord}
           interactionType={detailsRecord.sequence === 1 ? "clean" : "unclean"}
-          onClose={() => setDetailsRecordId(null)}
+          onClose={() => setDetailsRecord(null)}
+        />
+      )}
+      {cycleDetailsId && (
+        <CycleDetailsPanel
+          cycleId={cycleDetailsId}
+          models={models}
+          onClose={() => setCycleDetailsId(null)}
+          onViewDetails={handleViewDetails}
+          onDeleted={handleCycleDeleted}
         />
       )}
     </div>

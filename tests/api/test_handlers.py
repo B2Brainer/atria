@@ -19,6 +19,8 @@ def test_dispatch_table_covers_exactly_the_established_operations(handlers):
         "get",
         "list_by_cycle",
         "list_cycles",
+        "get_cycle_summary",
+        "delete_cycle",
         "list_models",
         "set_credential",
         "get_credential_status",
@@ -246,6 +248,154 @@ def test_list_cycles_discovers_new_conversation_only_after_first_save(handlers, 
     )
 
     assert handlers.list_cycles() == [cycle_id]
+
+
+def test_get_cycle_summary_reaches_core_and_returns_serialized_summary(handlers, composition):
+    handlers.set_credential("openai", "test-value")
+    fake_provider = FakeAIProviderPort(
+        InteractionResult(
+            output="hi",
+            status="success",
+            metrics=ExecutionMetrics(input_tokens=1, output_tokens=2, duration=0.1, cost="0.01"),
+        )
+    )
+    composition.provider_adapter = fake_provider
+    cycle_id = str(uuid.uuid4())
+    handlers.initiate(
+        {"input": "hello", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+
+    summary = handlers.get_cycle_summary(cycle_id)
+
+    assert summary["cycle_id"] == cycle_id
+    assert summary["status"] == "completed"
+    assert summary["interaction_count"] == 1
+    assert summary["total_input_tokens"] == 1
+    assert summary["total_output_tokens"] == 2
+
+
+def test_delete_cycle_reaches_core_and_removes_the_cycles_records(handlers, composition):
+    handlers.set_credential("openai", "test-value")
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(output="hi", status="success")
+    )
+    cycle_id = str(uuid.uuid4())
+    handlers.initiate(
+        {"input": "hello", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+
+    result = handlers.delete_cycle(cycle_id)
+
+    assert result == {"success": True}
+    assert handlers.list_by_cycle(cycle_id) == []
+
+
+def test_delete_cycle_is_a_no_op_through_the_full_rpc_path_for_an_unknown_cycle_id(
+    handlers, composition
+):
+    # Adversarial: deleting a cycle_id with no records at all must not raise
+    # through the real RPC dispatch path (handlers -> core -> real adapter).
+    cycle_id = str(uuid.uuid4())
+
+    result = handlers.delete_cycle(cycle_id)
+
+    assert result == {"success": True}
+
+
+def test_delete_cycle_through_the_full_rpc_path_leaves_other_cycles_intact(
+    handlers, composition
+):
+    # Cross-cycle isolation verified end-to-end through the real RPC/handler
+    # path (Handlers.delete_cycle -> InteractionRecordManagement.delete_cycle
+    # -> real PersistenceAdapter), not only at the adapter layer directly.
+    handlers.set_credential("openai", "test-value")
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(output="hi", status="success")
+    )
+    cycle_a, cycle_b = str(uuid.uuid4()), str(uuid.uuid4())
+    request_body = {
+        "input": "hello",
+        "provider_id": "openai",
+        "model_id": "gpt-4o-mini",
+        "parameters": {},
+    }
+    handlers.initiate(request_body, cycle_a)
+    handlers.initiate(request_body, cycle_b)
+
+    handlers.delete_cycle(cycle_a)
+
+    assert handlers.list_by_cycle(cycle_a) == []
+    remaining = handlers.list_by_cycle(cycle_b)
+    assert len(remaining) == 1
+    assert remaining[0]["cycle_id"] == cycle_b
+    assert cycle_b in handlers.list_cycles()
+    assert cycle_a not in handlers.list_cycles()
+
+
+def test_get_cycle_summary_preserves_decimal_cost_precision_through_json_serialization(
+    handlers, composition
+):
+    # AC1/AC4 adversarial: total_cost must survive the real
+    # Decimal -> model_dump_json -> json.loads round trip without float
+    # rounding, for a cost value that is not exactly representable in binary
+    # floating point.
+    handlers.set_credential("openai", "test-value")
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(
+            output="hi",
+            status="success",
+            metrics=ExecutionMetrics(
+                input_tokens=1, output_tokens=2, duration=0.1, cost="0.10177"
+            ),
+        )
+    )
+    cycle_id = str(uuid.uuid4())
+    handlers.initiate(
+        {"input": "hello", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+    handlers.initiate(
+        {"input": "again", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+
+    summary = handlers.get_cycle_summary(cycle_id)
+
+    # 0.10177 + 0.10177 = 0.20354 exactly, in decimal string form — a float
+    # accumulation would be prone to visible trailing-digit drift here.
+    assert summary["total_cost"] == "0.20354"
+
+
+def test_get_cycle_summary_last_activity_uses_real_created_at_not_insertion_order(
+    handlers, composition
+):
+    # Design Reference note: CycleSummary.last_activity_at must come from the
+    # last record's real, deserialized `created_at`, not list_cycles' own
+    # documented rowid-insertion-order proxy. Re-saving (upserting) an
+    # earlier-sequence record after a later one is inserted would desync
+    # rowid order from sequence order if the rowid proxy were used here.
+    handlers.set_credential("openai", "test-value")
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(output="hi", status="success")
+    )
+    cycle_id = str(uuid.uuid4())
+    first = handlers.initiate(
+        {"input": "hello", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+    second = handlers.initiate(
+        {"input": "again", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+    # Upsert (re-save) the first (lower-sequence) record last, so SQLite's
+    # rowid/insertion order no longer matches sequence order.
+    composition.persistence.save(composition.records.get(uuid.UUID(first["id"])))
+
+    summary = handlers.get_cycle_summary(cycle_id)
+
+    assert summary["last_activity_at"] == second["created_at"]
 
 
 def test_set_get_status_and_remove_credential_round_trip(handlers):

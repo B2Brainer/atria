@@ -45,5 +45,6 @@ def test_ports_expose_established_methods():
         "get",
         "list_by_cycle",
         "list_cycles",
+        "delete_cycle",
     }
     assert set(CredentialPort.__abstractmethods__) == {"get", "store", "delete"}

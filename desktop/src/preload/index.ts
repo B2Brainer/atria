@@ -8,6 +8,7 @@ import { CHANNELS } from "../shared/channels";
 import type {
   AtriaBridge,
   CredentialStatus,
+  CycleSummary,
   InteractionRecord,
   InteractionRequest,
   ModelDescriptor,
@@ -22,6 +23,10 @@ const bridge: AtriaBridge = {
   listByCycle: (cycleId: string) =>
     ipcRenderer.invoke(CHANNELS.listByCycle, cycleId) as Promise<InteractionRecord[]>,
   listCycles: () => ipcRenderer.invoke(CHANNELS.listCycles) as Promise<string[]>,
+  getCycleSummary: (cycleId: string) =>
+    ipcRenderer.invoke(CHANNELS.getCycleSummary, cycleId) as Promise<CycleSummary>,
+  deleteCycle: (cycleId: string) =>
+    ipcRenderer.invoke(CHANNELS.deleteCycle, cycleId) as Promise<SuccessOutcome>,
   listModels: () => ipcRenderer.invoke(CHANNELS.listModels) as Promise<ModelDescriptor[]>,
   setCredential: (providerId: string, secret: string) =>
     ipcRenderer.invoke(CHANNELS.setCredential, providerId, secret) as Promise<SuccessOutcome>,

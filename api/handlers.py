@@ -1,9 +1,11 @@
-"""The eight operations `api/` exposes over the JSON-RPC transport.
+"""The ten operations `api/` exposes over the JSON-RPC transport.
 
 Per Increment 5 Scope/Expected Behavior: `initiate`, `get`, `list_by_cycle`,
 and `list_cycles` delegate to the established `core/` operations without
 altering their input/output shape (beyond `initiate`'s added `cycle_id`
-sibling parameter). `set_credential`, `get_credential_status`, and
+sibling parameter). `get_cycle_summary` and `delete_cycle` (Increment 15)
+are the same thin-delegation pattern, over `InteractionRecordManagement`'s
+own `get_cycle_summary`/`delete_cycle`. `set_credential`, `get_credential_status`, and
 `remove_credential` are thin wrappers around the already-established
 `CredentialPort` (`store()`/`get()`/`delete()`) — no new `core/ports/`
 contract is introduced to support them. `list_models` (added in the AI
@@ -76,6 +78,14 @@ class Handlers:
     def list_cycles(self) -> list[str]:
         return [str(cycle_id) for cycle_id in self._composition.records.list_cycles()]
 
+    def get_cycle_summary(self, cycle_id: str) -> dict:
+        summary = self._composition.records.get_cycle_summary(UUID(cycle_id))
+        return _to_json(summary)
+
+    def delete_cycle(self, cycle_id: str) -> dict:
+        self._composition.records.delete_cycle(UUID(cycle_id))
+        return {"success": True}
+
     def list_models(self) -> list[dict]:
         # Static, non-credentialed OpenAI catalog read (unchanged), merged
         # with a freshly-fetched, tier-aware Perplexity catalog when a
@@ -133,6 +143,8 @@ OPERATIONS = (
     "get",
     "list_by_cycle",
     "list_cycles",
+    "get_cycle_summary",
+    "delete_cycle",
     "list_models",
     "set_credential",
     "get_credential_status",

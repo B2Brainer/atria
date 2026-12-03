@@ -38,6 +38,19 @@ export interface InteractionRecord {
   created_at: string;
 }
 
+export interface CycleSummary {
+  cycle_id: string;
+  models_used: string[];
+  status: "completed" | "in_progress" | "error";
+  started_at: string;
+  last_activity_at: string;
+  total_duration: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost: string;
+  interaction_count: number;
+}
+
 export interface ModelDescriptor {
   provider_id: string;
   model_id: string;
@@ -64,6 +77,8 @@ export interface AtriaBridge {
   get(recordId: string): Promise<InteractionRecord>;
   listByCycle(cycleId: string): Promise<InteractionRecord[]>;
   listCycles(): Promise<string[]>;
+  getCycleSummary(cycleId: string): Promise<CycleSummary>;
+  deleteCycle(cycleId: string): Promise<SuccessOutcome>;
   listModels(): Promise<ModelDescriptor[]>;
   setCredential(providerId: string, secret: string): Promise<SuccessOutcome>;
   getCredentialStatus(providerId: string): Promise<CredentialStatus>;

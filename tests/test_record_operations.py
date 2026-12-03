@@ -1,15 +1,25 @@
 """Acceptance criteria 5, 6, 7, 8: InteractionRecordManagement against a fake PersistencePort."""
 
+from decimal import Decimal
 from uuid import uuid4
 
-from core.interaction.models import InteractionRequest
+import pytest
+from core.interaction.models import ExecutionMetrics, InteractionRequest, InteractionResult
 from core.records.models import InteractionRecord
 from core.records.operations import InteractionRecordManagement
 from tests.fakes import FakePersistencePort
 
 
-def _request() -> InteractionRequest:
-    return InteractionRequest(input="hi", provider_id="anthropic", model_id="claude")
+def _request(model_id: str = "claude") -> InteractionRequest:
+    return InteractionRequest(input="hi", provider_id="anthropic", model_id=model_id)
+
+
+def _result(status: str = "success", cost: Decimal = Decimal("0.01")) -> InteractionResult:
+    return InteractionResult(
+        output="hi",
+        status=status,
+        metrics=ExecutionMetrics(input_tokens=10, output_tokens=5, duration=1.5, cost=cost),
+    )
 
 
 def test_register_interaction_saves_the_record_exactly_once():
@@ -90,3 +100,108 @@ def test_assign_sequence_is_scoped_per_cycle():
     persistence.save(InteractionRecord(cycle_id=other_cycle, sequence=5, request=_request()))
 
     assert records._assign_sequence(uuid4()) == 1
+
+
+def test_get_cycle_summary_aggregates_only_over_records_with_metrics():
+    # AC1: a fixture with one record carrying result.metrics and one without
+    # (pending) — sums only include the former, interaction_count includes both.
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    first = InteractionRecord(
+        cycle_id=cycle_id,
+        sequence=1,
+        request=_request("claude"),
+        result=_result(cost=Decimal("0.01")),
+    )
+    second = InteractionRecord(
+        cycle_id=cycle_id,
+        sequence=2,
+        request=_request("gpt-4o"),
+        result=None,
+    )
+    persistence.save(first)
+    persistence.save(second)
+
+    summary = records.get_cycle_summary(cycle_id)
+
+    assert summary.cycle_id == cycle_id
+    assert summary.models_used == ["claude", "gpt-4o"]
+    assert summary.started_at == first.created_at
+    assert summary.last_activity_at == second.created_at
+    assert summary.total_duration == 1.5
+    assert summary.total_input_tokens == 10
+    assert summary.total_output_tokens == 5
+    assert summary.total_cost == Decimal("0.01")
+    assert summary.interaction_count == 2
+
+
+def test_get_cycle_summary_status_is_completed_when_latest_record_succeeded():
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    persistence.save(
+        InteractionRecord(cycle_id=cycle_id, sequence=1, request=_request(), result=None)
+    )
+    persistence.save(
+        InteractionRecord(
+            cycle_id=cycle_id, sequence=2, request=_request(), result=_result(status="success")
+        )
+    )
+
+    assert records.get_cycle_summary(cycle_id).status == "completed"
+
+
+def test_get_cycle_summary_status_is_in_progress_when_latest_record_is_pending():
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    persistence.save(
+        InteractionRecord(
+            cycle_id=cycle_id, sequence=1, request=_request(), result=_result(status="success")
+        )
+    )
+    persistence.save(
+        InteractionRecord(cycle_id=cycle_id, sequence=2, request=_request(), result=None)
+    )
+
+    assert records.get_cycle_summary(cycle_id).status == "in_progress"
+
+
+def test_get_cycle_summary_status_is_error_when_latest_record_denotes_an_error():
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    persistence.save(
+        InteractionRecord(
+            cycle_id=cycle_id, sequence=1, request=_request(), result=_result(status="success")
+        )
+    )
+    persistence.save(
+        InteractionRecord(
+            cycle_id=cycle_id, sequence=2, request=_request(), result=_result(status="error")
+        )
+    )
+
+    assert records.get_cycle_summary(cycle_id).status == "error"
+
+
+def test_get_cycle_summary_raises_for_a_cycle_with_no_records():
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+
+    with pytest.raises(LookupError):
+        records.get_cycle_summary(uuid4())
+
+
+def test_delete_cycle_delegates_to_persistence_port():
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_a, cycle_b = uuid4(), uuid4()
+    persistence.save(InteractionRecord(cycle_id=cycle_a, sequence=1, request=_request()))
+    persistence.save(InteractionRecord(cycle_id=cycle_b, sequence=1, request=_request()))
+
+    records.delete_cycle(cycle_a)
+
+    assert persistence.list_by_cycle(cycle_a) == []
+    assert len(persistence.list_by_cycle(cycle_b)) == 1

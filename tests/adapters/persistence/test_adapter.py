@@ -357,6 +357,34 @@ def test_list_cycles_returns_empty_list_for_empty_database(adapter):
     assert adapter.list_cycles() == []
 
 
+def test_delete_cycle_removes_only_the_target_cycles_records(adapter):
+    # Increment 15 AC3: cross-cycle isolation, verified against a real
+    # SQLite-backed adapter, not a mock.
+    cycle_a, cycle_b = uuid4(), uuid4()
+    record_a1 = InteractionRecord(cycle_id=cycle_a, sequence=1, request=_request())
+    record_a2 = InteractionRecord(cycle_id=cycle_a, sequence=2, request=_request())
+    record_b1 = InteractionRecord(
+        cycle_id=cycle_b, sequence=1, request=_request(), result=_result()
+    )
+    for record in (record_a1, record_a2, record_b1):
+        adapter.save(record)
+
+    adapter.delete_cycle(cycle_a)
+
+    assert adapter.list_by_cycle(cycle_a) == []
+    assert adapter.list_by_cycle(cycle_b) == [record_b1]
+
+
+def test_delete_cycle_is_a_no_op_for_an_unknown_cycle_id(adapter):
+    cycle_id = uuid4()
+    record = InteractionRecord(cycle_id=cycle_id, sequence=1, request=_request())
+    adapter.save(record)
+
+    adapter.delete_cycle(uuid4())
+
+    assert adapter.list_by_cycle(cycle_id) == [record]
+
+
 def test_fresh_database_can_apply_a_second_migration_in_sequence(tmp_path):
     migrations_root = tmp_path / "migrations_seq"
     migrations_root.mkdir()

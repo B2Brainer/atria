@@ -17,6 +17,12 @@ export function registerIpcHandlers(backend: BackendClient): void {
     backend.call("list_by_cycle", { cycle_id: cycleId }),
   );
   ipcMain.handle(CHANNELS.listCycles, () => backend.call("list_cycles"));
+  ipcMain.handle(CHANNELS.getCycleSummary, (_event, cycleId: string) =>
+    backend.call("get_cycle_summary", { cycle_id: cycleId }),
+  );
+  ipcMain.handle(CHANNELS.deleteCycle, (_event, cycleId: string) =>
+    backend.call("delete_cycle", { cycle_id: cycleId }),
+  );
   ipcMain.handle(CHANNELS.listModels, () => backend.call("list_models"));
   ipcMain.handle(CHANNELS.setCredential, (_event, providerId: string, secret: string) =>
     backend.call("set_credential", { provider_id: providerId, secret }),
