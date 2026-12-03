@@ -62,6 +62,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
 
@@ -91,6 +92,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
 
@@ -110,6 +112,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={onSubmit}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
 
@@ -133,6 +136,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={onSubmit}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
 
@@ -156,6 +160,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
     expect(screen.getByText("Clean interaction")).toBeInTheDocument();
@@ -184,6 +189,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
     expect(screen.queryByText("Clean interaction")).not.toBeInTheDocument();
@@ -208,6 +214,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
     expect(footerChildCount()).toBe(2);
@@ -235,6 +242,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
     expect(footerChildCount()).toBe(2);
@@ -256,6 +264,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
     expect(screen.getByText("Enter to send · Shift+Enter for new line")).toBeInTheDocument();
@@ -280,6 +289,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
     expect(screen.getByText("Enter to send · Shift+Enter for new line")).toBeInTheDocument();
@@ -305,195 +315,12 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
 
     expect(await screen.findByText("OLDER")).toBeInTheDocument();
     expect(screen.getByText("PREVIOUS 7 DAYS")).toBeInTheDocument();
-  });
-
-  describe("cycle export", () => {
-    function renderWithOneCycle(onSelectCycle = noop) {
-      vi.mocked(atria.listByCycle).mockImplementation(async () => [recordAt("cycle-a", new Date().toISOString())]);
-      return render(
-        <ChatWorkspace
-          cycles={["cycle-a"]}
-          activeCycleId="cycle-a"
-          models={MODELS}
-          records={[]}
-          onNewInteraction={noop}
-          onSelectCycle={onSelectCycle}
-          onOpenSettings={noop}
-          onSubmit={async () => {}}
-          onViewDetails={noop}
-        />,
-      );
-    }
-
-    it("exports the cycle as JSON with complete Blob content, for any sidebar entry (AC1, AC5)", async () => {
-      renderWithOneCycle();
-      await screen.findByText(/message for cycle-a/);
-      const capturedBlobs: Blob[] = [];
-      Object.assign(URL, {
-        createObjectURL: vi.fn((blob: Blob) => {
-          capturedBlobs.push(blob);
-          return "blob:mock-url";
-        }),
-        revokeObjectURL: vi.fn(),
-      });
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-      fireEvent.click(screen.getByRole("button", { name: "Export message for cycle-a" }));
-      fireEvent.click(screen.getByRole("option", { name: "JSON" }));
-
-      await vi.waitFor(() => expect(capturedBlobs).toHaveLength(1));
-      expect(capturedBlobs[0].type).toBe("application/json");
-      const exported = JSON.parse(await capturedBlobs[0].text());
-      expect(exported.cycle_id).toBe("cycle-a");
-      expect(exported.interaction_count).toBe(1);
-      expect(exported.interaction_records[0].request.input).toBe("message for cycle-a");
-      expect(clickSpy.mock.instances[0]).toHaveProperty("download", "cycle-a.json");
-
-      clickSpy.mockRestore();
-    });
-
-    it("exports the cycle as Markdown with complete Blob content (AC2)", async () => {
-      renderWithOneCycle();
-      await screen.findByText(/message for cycle-a/);
-      const capturedBlobs: Blob[] = [];
-      Object.assign(URL, {
-        createObjectURL: vi.fn((blob: Blob) => {
-          capturedBlobs.push(blob);
-          return "blob:mock-url";
-        }),
-        revokeObjectURL: vi.fn(),
-      });
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-      fireEvent.click(screen.getByRole("button", { name: "Export message for cycle-a" }));
-      fireEvent.click(screen.getByRole("option", { name: "Markdown" }));
-
-      await vi.waitFor(() => expect(capturedBlobs).toHaveLength(1));
-      expect(capturedBlobs[0].type).toBe("text/markdown");
-      const exported = await capturedBlobs[0].text();
-      expect(exported).toContain("cycle-a");
-      expect(exported).toContain("message for cycle-a");
-      expect(clickSpy.mock.instances[0]).toHaveProperty("download", "cycle-a.md");
-
-      clickSpy.mockRestore();
-    });
-
-    it("exports a non-active sidebar entry, not only the currently active cycle (AC5)", async () => {
-      vi.mocked(atria.listByCycle).mockImplementation(async (cycleId: string) => [
-        recordAt(cycleId, new Date().toISOString()),
-      ]);
-
-      render(
-        <ChatWorkspace
-          cycles={["cycle-active", "cycle-other"]}
-          activeCycleId="cycle-active"
-          models={MODELS}
-          records={[]}
-          onNewInteraction={noop}
-          onSelectCycle={noop}
-          onOpenSettings={noop}
-          onSubmit={async () => {}}
-          onViewDetails={noop}
-        />,
-      );
-      await screen.findByText(/message for cycle-other/);
-      const capturedBlobs: Blob[] = [];
-      Object.assign(URL, {
-        createObjectURL: vi.fn((blob: Blob) => {
-          capturedBlobs.push(blob);
-          return "blob:mock-url";
-        }),
-        revokeObjectURL: vi.fn(),
-      });
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-      fireEvent.click(screen.getByRole("button", { name: "Export message for cycle-other" }));
-      fireEvent.click(screen.getByRole("option", { name: "JSON" }));
-
-      await vi.waitFor(() => expect(capturedBlobs).toHaveLength(1));
-      expect(atria.listByCycle).toHaveBeenCalledWith("cycle-other");
-      const exported = JSON.parse(await capturedBlobs[0].text());
-      expect(exported.cycle_id).toBe("cycle-other");
-
-      clickSpy.mockRestore();
-    });
-
-    it("never invokes onSelectCycle from the export trigger or popover, but still does from the rest of the row (AC6)", async () => {
-      const onSelectCycle = vi.fn();
-      renderWithOneCycle(onSelectCycle);
-      await screen.findByText(/message for cycle-a/);
-      Object.assign(URL, { createObjectURL: vi.fn(() => "blob:mock-url"), revokeObjectURL: vi.fn() });
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-      fireEvent.click(screen.getByRole("button", { name: "Export message for cycle-a" }));
-      expect(onSelectCycle).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByRole("option", { name: "JSON" }));
-      await vi.waitFor(() => expect(screen.queryByRole("option")).not.toBeInTheDocument());
-      expect(onSelectCycle).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByText("message for cycle-a"));
-      expect(onSelectCycle).toHaveBeenCalledWith("cycle-a");
-
-      clickSpy.mockRestore();
-    });
-
-    it("issues no mutating atria call during export (AC9)", async () => {
-      renderWithOneCycle();
-      await screen.findByText(/message for cycle-a/);
-      Object.assign(URL, { createObjectURL: vi.fn(() => "blob:mock-url"), revokeObjectURL: vi.fn() });
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-      fireEvent.click(screen.getByRole("button", { name: "Export message for cycle-a" }));
-      fireEvent.click(screen.getByRole("option", { name: "JSON" }));
-      await vi.waitFor(() => expect(clickSpy).toHaveBeenCalled());
-
-      // The mocked `atria` module exposes only the read-only `listByCycle`
-      // (see the `vi.mock("../api", ...)` above) — no mutating operation
-      // (`initiate`, `setCredential`, etc.) is reachable from this test at
-      // all, so the only call the export path can make is this one.
-      expect(atria.listByCycle).toHaveBeenCalled();
-
-      clickSpy.mockRestore();
-    });
-
-    it("closes the popover without downloading when retrieval fails, without throwing (AC10)", async () => {
-      vi.mocked(atria.listByCycle).mockReset();
-      vi.mocked(atria.listByCycle)
-        .mockResolvedValueOnce([recordAt("cycle-a", new Date().toISOString())])
-        .mockRejectedValueOnce(new Error("network error"));
-
-      render(
-        <ChatWorkspace
-          cycles={["cycle-a"]}
-          activeCycleId="cycle-a"
-          models={MODELS}
-          records={[]}
-          onNewInteraction={noop}
-          onSelectCycle={noop}
-          onOpenSettings={noop}
-          onSubmit={async () => {}}
-          onViewDetails={noop}
-        />,
-      );
-      await screen.findByText(/message for cycle-a/);
-      const createObjectURL = vi.fn(() => "blob:mock-url");
-      Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-      fireEvent.click(screen.getByRole("button", { name: "Export message for cycle-a" }));
-      fireEvent.click(screen.getByRole("option", { name: "JSON" }));
-
-      await vi.waitFor(() => expect(screen.queryByRole("option")).not.toBeInTheDocument());
-      expect(createObjectURL).not.toHaveBeenCalled();
-
-      clickSpy.mockRestore();
-    });
   });
 
   // AC6: the header always shows the current selection with no Settings
@@ -516,6 +343,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={onOpenSettings}
         onSubmit={async () => {}}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
 
@@ -547,6 +375,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={onSubmit}
         onViewDetails={noop}
+        onViewCycleDetails={noop}
       />,
     );
 
@@ -584,6 +413,7 @@ describe("ChatWorkspace", () => {
           onOpenSettings={noop}
           onSubmit={async () => {}}
           onViewDetails={noop}
+        onViewCycleDetails={noop}
         />,
       );
 
@@ -602,6 +432,7 @@ describe("ChatWorkspace", () => {
           onOpenSettings={noop}
           onSubmit={async () => {}}
           onViewDetails={noop}
+        onViewCycleDetails={noop}
         />,
       );
 
@@ -620,6 +451,7 @@ describe("ChatWorkspace", () => {
           onOpenSettings={noop}
           onSubmit={async () => {}}
           onViewDetails={noop}
+        onViewCycleDetails={noop}
         />,
       );
 
@@ -651,13 +483,14 @@ describe("ChatWorkspace", () => {
           onOpenSettings={noop}
           onSubmit={async () => {}}
           onViewDetails={noop}
+        onViewCycleDetails={noop}
         />,
       );
 
       expect(screen.queryByRole("button", { name: "Cycle details" })).not.toBeInTheDocument();
     });
 
-    it("is not rendered when records exist but none has a result yet", () => {
+    it("is rendered when the only record is still pending, with no result yet (AC14)", () => {
       render(
         <ChatWorkspace
           cycles={[]}
@@ -669,37 +502,53 @@ describe("ChatWorkspace", () => {
           onOpenSettings={noop}
           onSubmit={async () => {}}
           onViewDetails={noop}
+          onViewCycleDetails={noop}
         />,
       );
 
-      expect(screen.queryByRole("button", { name: "Cycle details" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cycle details" })).toBeInTheDocument();
     });
 
-    it("targets the most recent record with a result, not the last record overall, and not the first match", () => {
-      const onViewDetails = vi.fn();
+    it("is rendered when at least one record has a completed result (AC14)", () => {
       render(
         <ChatWorkspace
           cycles={[]}
           activeCycleId="cycle-1"
           models={MODELS}
-          records={[
-            recordAtSeq("rec-1", true),
-            recordAtSeq("rec-2", true),
-            recordAtSeq("rec-3", false),
-          ]}
+          records={[recordAtSeq("rec-1", true)]}
           onNewInteraction={noop}
           onSelectCycle={noop}
           onOpenSettings={noop}
           onSubmit={async () => {}}
-          onViewDetails={onViewDetails}
+          onViewDetails={noop}
+          onViewCycleDetails={noop}
         />,
       );
 
-      const button = screen.getByRole("button", { name: "Cycle details" });
-      fireEvent.click(button);
+      expect(screen.getByRole("button", { name: "Cycle details" })).toBeInTheDocument();
+    });
 
-      expect(onViewDetails).toHaveBeenCalledWith("rec-2");
-      expect(onViewDetails).toHaveBeenCalledTimes(1);
+    it("invokes onViewCycleDetails with the active cycle id, not a specific record (AC14)", () => {
+      const onViewCycleDetails = vi.fn();
+      render(
+        <ChatWorkspace
+          cycles={[]}
+          activeCycleId="cycle-1"
+          models={MODELS}
+          records={[recordAtSeq("rec-1", true), recordAtSeq("rec-2", false)]}
+          onNewInteraction={noop}
+          onSelectCycle={noop}
+          onOpenSettings={noop}
+          onSubmit={async () => {}}
+          onViewDetails={noop}
+          onViewCycleDetails={onViewCycleDetails}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Cycle details" }));
+
+      expect(onViewCycleDetails).toHaveBeenCalledWith("cycle-1");
+      expect(onViewCycleDetails).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -716,6 +565,7 @@ describe("ChatWorkspace", () => {
           onOpenSettings={noop}
           onSubmit={async () => {}}
           onViewDetails={noop}
+        onViewCycleDetails={noop}
         />,
       );
 
@@ -758,6 +608,7 @@ describe("ChatWorkspace", () => {
         onOpenSettings={noop}
         onSubmit={async () => {}}
         onViewDetails={onViewDetails}
+        onViewCycleDetails={noop}
       />,
     );
 

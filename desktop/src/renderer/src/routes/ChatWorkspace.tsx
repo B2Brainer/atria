@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import { atria } from "../api";
 import MessageContent from "../components/MessageContent";
 import ModelSelector from "../components/ModelSelector";
-import { IconChevronDown, IconGear, IconPanel, IconPlus, IconSend } from "../components/icons";
-import { downloadBlob, formatCycleAsJson, formatCycleAsMarkdown } from "../lib/export";
+import { IconGear, IconPanel, IconPlus, IconSend } from "../components/icons";
 import type { InteractionRecord, ModelDescriptor } from "../../../shared/types";
 
 interface Props {
@@ -17,6 +16,7 @@ interface Props {
   onOpenSettings(): void;
   onSubmit(input: string, providerId: string, modelId: string): Promise<void>;
   onViewDetails(recordId: string): void;
+  onViewCycleDetails(cycleId: string): void;
 }
 
 interface HistoryEntry {
@@ -49,41 +49,14 @@ export default function ChatWorkspace({
   onOpenSettings,
   onSubmit,
   onViewDetails,
+  onViewCycleDetails,
 }: Props) {
   const [history, setHistory] = useState<Record<string, HistoryEntry>>({});
   const [input, setInput] = useState("");
   const [providerId, setProviderId] = useState("");
   const [modelId, setModelId] = useState("");
   const [sending, setSending] = useState(false);
-  const [exportMenuCycleId, setExportMenuCycleId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-
-  // Retrieves the cycle's full, currently persisted record set at export
-  // time (not whatever subset is already held in `history`/`records` state)
-  // and reuses the shared Blob/anchor download mechanism. A retrieval
-  // failure closes the popover without downloading, rather than throwing.
-  const exportCycle = async (cycleId: string, format: "json" | "markdown") => {
-    setExportMenuCycleId(null);
-    let cycleRecords: InteractionRecord[];
-    try {
-      cycleRecords = await atria.listByCycle(cycleId);
-    } catch (error) {
-      // Keep the diagnostic non-sensitive (cycle id + error only, never
-      // record content) — this is the only signal available for a failed
-      // export, since the UI has no toast/banner mechanism to surface one.
-      console.error(`Failed to export AI Usage Cycle ${cycleId}:`, error);
-      return;
-    }
-    if (format === "json") {
-      downloadBlob(
-        JSON.stringify(formatCycleAsJson(cycleId, cycleRecords), null, 2),
-        "application/json",
-        `${cycleId}.json`,
-      );
-    } else {
-      downloadBlob(formatCycleAsMarkdown(cycleId, cycleRecords), "text/markdown", `${cycleId}.md`);
-    }
-  };
 
   useEffect(() => {
     // Initialize the selection from the catalog's first entry once it has
@@ -148,16 +121,6 @@ export default function ChatWorkspace({
     setSending(false);
   };
 
-  // tsconfig's lib target (ES2022) predates Array.prototype.findLast, so this
-  // walks backwards manually rather than allocating a reversed copy per render.
-  let latestRecordWithResult: InteractionRecord | undefined;
-  for (let i = records.length - 1; i >= 0; i--) {
-    if (records[i].result) {
-      latestRecordWithResult = records[i];
-      break;
-    }
-  }
-
   return (
     <>
       <aside
@@ -181,58 +144,6 @@ export default function ChatWorkspace({
                   onClick={() => onSelectCycle(entry.cycleId)}
                 >
                   <span className="history-entry-title">{entry.title || entry.cycleId}</span>
-                  <div
-                    className="export-selector history-export-selector"
-                    onClick={(event) => event.stopPropagation()}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") setExportMenuCycleId(null);
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="export-selector-trigger history-export-trigger"
-                      aria-label={`Export ${entry.title || entry.cycleId}`}
-                      onClick={() =>
-                        setExportMenuCycleId((current) => (current === entry.cycleId ? null : entry.cycleId))
-                      }
-                    >
-                      <IconChevronDown />
-                    </button>
-                    {exportMenuCycleId === entry.cycleId && (
-                      <div className="export-selector-popover" role="listbox" aria-label="Export format">
-                        <div
-                          role="option"
-                          aria-selected={false}
-                          tabIndex={0}
-                          className="export-selector-row"
-                          onClick={() => void exportCycle(entry.cycleId, "json")}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              void exportCycle(entry.cycleId, "json");
-                            }
-                          }}
-                        >
-                          JSON
-                        </div>
-                        <div
-                          role="option"
-                          aria-selected={false}
-                          tabIndex={0}
-                          className="export-selector-row"
-                          onClick={() => void exportCycle(entry.cycleId, "markdown")}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              void exportCycle(entry.cycleId, "markdown");
-                            }
-                          }}
-                        >
-                          Markdown
-                        </div>
-                      </div>
-                    )}
-                  </div>
                 </div>
               ))}
             </div>
@@ -263,11 +174,11 @@ export default function ChatWorkspace({
               }}
             />
           </div>
-          {latestRecordWithResult && (
+          {records.length > 0 && (
             <button
               type="button"
               className="cycle-details-button btn"
-              onClick={() => onViewDetails(latestRecordWithResult.id)}
+              onClick={() => onViewCycleDetails(activeCycleId)}
             >
               Cycle details
             </button>

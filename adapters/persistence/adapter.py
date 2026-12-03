@@ -187,3 +187,14 @@ class PersistenceAdapter(PersistencePort):
                 )
             )
             return [UUID(row[0]) for row in rows]
+
+    def delete_cycle(self, cycle_id: UUID) -> None:
+        # No other table references cycle_id (Increment 15 Constraints) — a
+        # single DELETE over interaction_records is the whole operation, no
+        # cascading delete logic is needed.
+        with Session(self._engine) as session:
+            session.execute(
+                text("DELETE FROM interaction_records WHERE cycle_id = :cycle_id"),
+                {"cycle_id": str(cycle_id)},
+            )
+            session.commit()

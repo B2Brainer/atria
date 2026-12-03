@@ -31,6 +31,14 @@ class FakePersistencePort(PersistencePort):
                 seen.append(record.cycle_id)
         return seen
 
+    def delete_cycle(self, cycle_id: UUID) -> None:
+        for record_id in [
+            record_id
+            for record_id, record in self._records.items()
+            if record.cycle_id == cycle_id
+        ]:
+            del self._records[record_id]
+
 
 class FakeAIProviderPort(AIProviderPort):
     def __init__(self, result: InteractionResult, call_log: list[str] | None = None) -> None:

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { atria } from "./api";
+import CycleDetailsPanel from "./components/CycleDetailsPanel";
 import InteractionDetailsPanel from "./components/InteractionDetailsPanel";
 import ChatWorkspace from "./routes/ChatWorkspace";
 import Settings from "./routes/Settings";
@@ -15,6 +16,7 @@ export default function App() {
   const [records, setRecords] = useState<InteractionRecord[]>([]);
   const [models, setModels] = useState<ModelDescriptor[]>([]);
   const [detailsRecordId, setDetailsRecordId] = useState<string | null>(null);
+  const [cycleDetailsId, setCycleDetailsId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refreshCycles = useCallback(async () => {
@@ -86,6 +88,29 @@ export default function App() {
 
   const detailsRecord = records.find((record) => record.id === detailsRecordId) ?? null;
 
+  // Mutual exclusion (Expected Behavior item 9): opening one details panel
+  // always closes the other — at most one is ever rendered.
+  const handleViewDetails = useCallback((recordId: string) => {
+    setCycleDetailsId(null);
+    setDetailsRecordId(recordId);
+  }, []);
+
+  const handleViewCycleDetails = useCallback((cycleId: string) => {
+    setDetailsRecordId(null);
+    setCycleDetailsId(cycleId);
+  }, []);
+
+  const handleCycleDeleted = useCallback(
+    (deletedCycleId: string) => {
+      setCycleDetailsId(null);
+      void refreshCycles();
+      if (deletedCycleId === activeCycleId) {
+        setRecords([]);
+      }
+    },
+    [activeCycleId, refreshCycles],
+  );
+
   return (
     <div className="app-shell">
       {error && <div className="error-banner">{error}</div>}
@@ -99,7 +124,8 @@ export default function App() {
           onSelectCycle={handleSelectCycle}
           onOpenSettings={() => setRoute("settings")}
           onSubmit={handleSubmit}
-          onViewDetails={setDetailsRecordId}
+          onViewDetails={handleViewDetails}
+          onViewCycleDetails={handleViewCycleDetails}
         />
       ) : (
         <Settings onBackToChat={() => setRoute("chat")} />
@@ -109,6 +135,15 @@ export default function App() {
           record={detailsRecord}
           interactionType={detailsRecord.sequence === 1 ? "clean" : "unclean"}
           onClose={() => setDetailsRecordId(null)}
+        />
+      )}
+      {cycleDetailsId && (
+        <CycleDetailsPanel
+          cycleId={cycleDetailsId}
+          models={models}
+          onClose={() => setCycleDetailsId(null)}
+          onViewDetails={handleViewDetails}
+          onDeleted={handleCycleDeleted}
         />
       )}
     </div>

@@ -29,6 +29,8 @@ describe("preload bridge", () => {
         "get",
         "listByCycle",
         "listCycles",
+        "getCycleSummary",
+        "deleteCycle",
         "listModels",
         "setCredential",
         "getCredentialStatus",

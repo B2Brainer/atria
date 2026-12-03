@@ -26,3 +26,7 @@ class PersistencePort(ABC):
     @abstractmethod
     def list_cycles(self) -> list[UUID]:
         raise NotImplementedError
+
+    @abstractmethod
+    def delete_cycle(self, cycle_id: UUID) -> None:
+        raise NotImplementedError
