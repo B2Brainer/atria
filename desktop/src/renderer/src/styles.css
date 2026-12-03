@@ -647,6 +647,8 @@ body {
 
 .details-panel section:first-of-type {
   margin-top: var(--atria-space-4);
+  padding-top: 0;
+  border-top: none;
 }
 
 .details-panel h3 {

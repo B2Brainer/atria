@@ -3,11 +3,12 @@
 // result reaches ChatWorkspace's `models` prop. No test previously covered
 // this path (preload/index.test.ts only asserts listModels is part of the
 // bridge operation set; it does not exercise App.tsx's own wiring).
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { atria } from "./api";
+import type { InteractionRecord } from "../../shared/types";
 
 vi.mock("./api", () => ({
   atria: {
@@ -45,5 +46,48 @@ describe("App", () => {
     });
 
     expect(atria.listModels).toHaveBeenCalledTimes(1);
+  });
+
+  // Increment 14 AC9/Open Decisions 4: App.tsx is the actual caller that
+  // derives `interactionType` from `detailsRecord.sequence` and passes it to
+  // InteractionDetailsPanel — this test exercises that derivation itself
+  // (not just the panel rendering a prop it was handed directly, which
+  // InteractionDetailsPanel.test.tsx already covers).
+  it("derives interactionType from the viewed record's own sequence, for both a cycle's first and a later interaction", async () => {
+    const firstRecord: InteractionRecord = {
+      id: "rec-first",
+      cycle_id: "cycle-1",
+      sequence: 1,
+      request: { input: "hi", provider_id: "openai", model_id: "gpt-4o-mini", parameters: {}, history: [] },
+      result: { output: "hello", status: "success", metrics: null },
+      created_at: new Date().toISOString(),
+    };
+    const laterRecord: InteractionRecord = {
+      ...firstRecord,
+      id: "rec-later",
+      sequence: 2,
+      request: { ...firstRecord.request, input: "and then?" },
+    };
+
+    vi.mocked(atria.listCycles).mockResolvedValue([]);
+    vi.mocked(atria.listModels).mockResolvedValue(FAKE_MODELS);
+    vi.mocked(atria.listByCycle).mockResolvedValue([firstRecord, laterRecord]);
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getAllByText("Interaction details").length).toBeGreaterThan(0);
+    });
+
+    const panelTypeValue = () =>
+      Array.from(document.querySelectorAll(".details-panel .detail-row")).find(
+        (row) => row.querySelector(".detail-row-label")?.textContent === "Type",
+      )?.querySelector(".detail-row-value")?.textContent;
+
+    fireEvent.click(screen.getAllByText("Interaction details")[0]);
+    await waitFor(() => expect(panelTypeValue()).toBe("Clean interaction"));
+    fireEvent.click(screen.getByLabelText("Close"));
+
+    fireEvent.click(screen.getAllByText("Interaction details")[1]);
+    await waitFor(() => expect(panelTypeValue()).toBe("Unclean interaction"));
   });
 });
