@@ -7,14 +7,18 @@ active ``cycle_id`` as needed, not bound to one cycle for the process
 lifetime. ``InteractionManagement``'s own constructor/signature is unchanged
 from Increments 2-4.
 
-Expansion 05 (Perplexity Integration) adds a second, additive
+Expansion 05 (Perplexity Integration) added a second, additive
 ``AIProviderPort`` adapter (``PerplexityProviderAdapter``) alongside the
-existing OpenAI-only ``AIProviderAdapter``. ``self.provider_adapter`` stays
-exactly what it was (the OpenAI adapter) so existing callers/tests that read
-or override it are unaffected; ``_ProviderRouter`` is the thing actually
-wired into ``InteractionManagement``, dispatching each request to
-``self.perplexity_adapter`` when ``provider_id == "perplexity"`` and to
-``self.provider_adapter`` otherwise — read live off ``self`` on every call,
+existing OpenAI-only ``AIProviderAdapter``. The Provider Integration
+Component effort's Increment A (2026-12) relocated construction of both
+adapters, and the dispatch logic between them, into
+``adapters/providers/service.py``: ``build_provider_dependencies`` is the
+construction entry point, and ``ProviderService`` is the facade actually
+wired into ``InteractionManagement``, replacing the former inline
+``_ProviderRouter``. ``self.provider_adapter``/``self.perplexity_adapter``/
+``self.perplexity_catalog`` stay exactly what they were (plain attributes on
+``self``) so existing callers/tests that read or override them are
+unaffected — ``ProviderService`` reads them live off ``self`` on every call,
 so a test that swaps ``composition.provider_adapter`` for a fake before
 calling ``initiate()`` still takes effect.
 """
@@ -26,32 +30,13 @@ from uuid import UUID
 from adapters.credentials.fake import FakeCredentialAdapter
 from adapters.credentials.select import real_credential_adapter
 from adapters.persistence.adapter import PersistenceAdapter
-from adapters.providers.adapter import (
-    AIProviderAdapter,
-    InsecureEndpointError,
-    ProviderResponseError,
-)
-from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
-from adapters.providers.perplexity_catalog import PerplexityCatalogClient
-from core.interaction.models import InteractionRequest, InteractionResult
+from adapters.providers.contracts import ModelDescriptor
+from adapters.providers.service import ProviderService, build_provider_dependencies
 from core.interaction.operations import InteractionManagement
 from core.ports.credentials import CredentialPort
-from core.ports.provider import AIProviderPort
 from core.records.operations import InteractionRecordManagement
 
 from api import config
-
-
-class _ProviderRouter(AIProviderPort):
-    """Dispatches to Composition's current provider_adapter/perplexity_adapter by provider_id."""
-
-    def __init__(self, composition: Composition) -> None:
-        self._composition = composition
-
-    def execute(self, request: InteractionRequest) -> InteractionResult:
-        if request.provider_id == "perplexity":
-            return self._composition.perplexity_adapter.execute(request)
-        return self._composition.provider_adapter.execute(request)
 
 
 class Composition:
@@ -59,13 +44,13 @@ class Composition:
         self.providers = config.load_providers()
         self.credentials = credentials if credentials is not None else self._default_credentials()
         self.persistence = PersistenceAdapter(config.db_path())
-        self.provider_adapter = AIProviderAdapter(self.providers, self.credentials)
-        self.perplexity_catalog = PerplexityCatalogClient(
+        dependencies = build_provider_dependencies(
             self.providers, self.credentials, config.perplexity_models_endpoint()
         )
-        self.perplexity_adapter = PerplexityProviderAdapter(
-            self.providers, self.credentials, self.perplexity_catalog
-        )
+        self.provider_adapter = dependencies.provider_adapter
+        self.perplexity_catalog = dependencies.perplexity_catalog
+        self.perplexity_adapter = dependencies.perplexity_adapter
+        self._provider_service = ProviderService(self)
         self.records = InteractionRecordManagement(self.persistence)
 
     @staticmethod
@@ -73,19 +58,6 @@ class Composition:
         if config.credentials_backend() == "fake":
             return FakeCredentialAdapter()
         return real_credential_adapter(config.keychain_service())
-
-    # Providers with a real, wire-compatible AIProviderPort implementation
-    # that validate_credential() can meaningfully probe. "openai" is the
-    # only provider AIProviderAdapter's OpenAI Chat Completions wire shape
-    # actually matches; "perplexity" has its own, equally real adapter.
-    # "anthropic"/"google" (and any future provider_id not in this set) have
-    # a stored ProviderConfiguration/credential slot but no real execution
-    # path yet (AVAILABLE_MODELS never lists them — see
-    # adapters/providers/catalog.py) — probing them through the OpenAI wire
-    # shape would send a request their real API does not accept regardless
-    # of whether the stored secret is valid, which risks the exact
-    # false-invalid outcome this capability exists to avoid.
-    _VALIDATABLE_PROVIDERS = frozenset({"openai", "perplexity"})
 
     def validate_credential(self, provider_id: str, secret: str) -> bool | None:
         """Validates `secret` against the real provider for `provider_id`.
@@ -95,7 +67,14 @@ class Composition:
         rejection — a network error, a 5xx, Perplexity's own
         402/403/404 "model unavailable" cases, a misconfigured non-HTTPS
         endpoint), and None unconditionally for a provider_id with no real
-        wire-compatible adapter (see _VALIDATABLE_PROVIDERS).
+        wire-compatible adapter (see `adapters.providers.service
+        ._VALIDATABLE_PROVIDERS` — "anthropic"/"google", and any future
+        provider_id not in that set, have a stored
+        ProviderConfiguration/credential slot but no real execution path yet;
+        probing them through the OpenAI wire shape would send a request
+        their real API does not accept regardless of whether the stored
+        secret is valid, which risks the exact false-invalid outcome this
+        capability exists to avoid).
 
         A None here is a signal about THIS ONE validation attempt — it
         carries no instruction about a DIFFERENT, previously recorded
@@ -113,14 +92,10 @@ class Composition:
         a None here
         is never mistaken for "the old secret's state still applies."
         """
-        if provider_id not in self._VALIDATABLE_PROVIDERS:
-            return None
-        try:
-            if provider_id == "perplexity":
-                return self.perplexity_adapter.validate_credential(secret)
-            return self.provider_adapter.validate_credential(provider_id, secret)
-        except (ProviderResponseError, InsecureEndpointError):
-            return None
+        return self._provider_service.validate_credential(provider_id, secret)
+
+    def list_models(self) -> list[ModelDescriptor]:
+        return self._provider_service.list_models()
 
     def interaction_management(self, cycle_id: UUID) -> InteractionManagement:
         # Cheap, stateless wiring over already-constructed adapters/mapping:
@@ -128,7 +103,7 @@ class Composition:
         # avoids any shared mutable state between concurrently open cycles.
         return InteractionManagement(
             cycle_id,
-            _ProviderRouter(self),
+            self._provider_service,
             self.credentials,
             self.records,
             self.providers,

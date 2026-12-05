@@ -9,9 +9,9 @@ this file closes that gap.
 import httpx
 import pytest
 from adapters.credentials.fake import FakeCredentialAdapter
-from adapters.providers.adapter import AIProviderAdapter, ProviderResponseError
-from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
-from adapters.providers.perplexity_catalog import PerplexityCatalogClient
+from adapters.providers.openai.adapter import AIProviderAdapter, ProviderResponseError
+from adapters.providers.perplexity.adapter import PerplexityProviderAdapter
+from adapters.providers.perplexity.catalog import PerplexityCatalogClient
 from core.interaction.models import ProviderConfiguration
 
 _OPENAI_PROVIDERS = {

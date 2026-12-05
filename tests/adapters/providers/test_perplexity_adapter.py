@@ -12,7 +12,7 @@ from decimal import Decimal
 import httpx
 import pytest
 from adapters.providers._openai_compatible import InsecureEndpointError, ProviderResponseError
-from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
+from adapters.providers.perplexity.adapter import PerplexityProviderAdapter
 from core.interaction.models import InteractionRequest, ProviderConfiguration
 from core.ports.credentials import CredentialPort
 

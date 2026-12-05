@@ -34,7 +34,7 @@ if sys.platform not in ("darwin", "win32") or not API_KEY:
 
 from adapters.credentials.select import real_credential_adapter  # noqa: E402
 from adapters.persistence.adapter import PersistenceAdapter  # noqa: E402
-from adapters.providers.adapter import AIProviderAdapter  # noqa: E402
+from adapters.providers.openai.adapter import AIProviderAdapter  # noqa: E402
 from core.interaction.models import InteractionRequest, ProviderConfiguration  # noqa: E402
 from core.interaction.operations import InteractionManagement  # noqa: E402
 from core.records.operations import InteractionRecordManagement  # noqa: E402

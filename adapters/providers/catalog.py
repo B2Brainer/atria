@@ -1,31 +1,42 @@
-"""Static catalog of AI models Atria can actually execute today.
+"""Aggregates model catalogs across registered providers.
 
-Scoped to `provider_id`s with a real, executable adapter
-(`adapters/providers/adapter.py`'s single OpenAI Chat Completions wire
-shape) — adding a catalog entry for a provider without a real adapter would
-expose a model Atria cannot actually run. Extending this list with further
-OpenAI-compatible models, or adding a second provider once a real adapter
-for it exists, is a data change here only; it requires no change to the
-`list_models` handler or to the renderer's selector component.
+Unifies the interface of catalog consultation without unifying the source:
+OpenAI's catalog is `adapters/providers/openai/catalog.py`'s static,
+hardcoded list; Perplexity's is a live, authenticated, tier-aware fetch via
+`adapters/providers/perplexity/catalog.py`'s `PerplexityCatalogClient`. A
+missing Perplexity credential or a live-fetch failure degrades to
+"OpenAI only" — `list_available_models` never raises on that account,
+matching the pre-reorganization contract `api/handlers.py:list_models()`
+implemented inline.
+
+`ModelDescriptor` is re-exported from `adapters.providers.contracts` (its
+actual home) so existing call sites that import it from here keep working.
+`AVAILABLE_MODELS` is re-exported from `adapters.providers.openai.catalog`
+for the same reason.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from adapters.providers.contracts import ModelDescriptor
+from adapters.providers.openai.catalog import AVAILABLE_MODELS
+from adapters.providers.perplexity.catalog import PerplexityCatalogClient, PerplexityCatalogError
+
+__all__ = ["ModelDescriptor", "AVAILABLE_MODELS", "list_available_models"]
 
 
-class ModelDescriptor(BaseModel):
-    provider_id: str
-    model_id: str
-    display_name: str
-    context_window: int | None = None
-
-
-AVAILABLE_MODELS: list[ModelDescriptor] = [
-    ModelDescriptor(
-        provider_id="openai",
-        model_id="gpt-4o-mini",
-        display_name="GPT-4o mini",
-        context_window=128_000,
-    ),
-]
+def list_available_models(perplexity_catalog: PerplexityCatalogClient) -> list[ModelDescriptor]:
+    models = list(AVAILABLE_MODELS)
+    try:
+        perplexity_models = perplexity_catalog.list_models()
+    except PerplexityCatalogError:
+        perplexity_models = []
+    models.extend(
+        ModelDescriptor(
+            provider_id="perplexity",
+            model_id=model.model_id,
+            display_name=model.display_name,
+            context_window=None,
+        )
+        for model in perplexity_models
+    )
+    return models

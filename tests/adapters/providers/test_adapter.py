@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from adapters.providers.adapter import (
+from adapters.providers.openai.adapter import (
     AIProviderAdapter,
     InsecureEndpointError,
     ProviderResponseError,

@@ -309,7 +309,7 @@ def test_initiate_through_a_real_perplexity_adapter_records_the_selected_model_a
     # InteractionRecord accurately carries provider_id="perplexity" and the
     # exact selected model_id end to end, not just at the fake-provider layer.
     import httpx
-    from adapters.providers.perplexity_adapter import PerplexityProviderAdapter
+    from adapters.providers.perplexity.adapter import PerplexityProviderAdapter
 
     class _FakeCatalog:
         def pricing_for(self, model_id):

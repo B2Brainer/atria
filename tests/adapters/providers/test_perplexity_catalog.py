@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from adapters.providers.perplexity_catalog import PerplexityCatalogClient, PerplexityCatalogError
+from adapters.providers.perplexity.catalog import PerplexityCatalogClient, PerplexityCatalogError
 from core.interaction.models import ProviderConfiguration
 from core.ports.credentials import CredentialPort
 

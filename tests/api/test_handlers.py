@@ -59,7 +59,7 @@ def test_list_models_omits_perplexity_when_no_credential_is_configured(handlers)
 def test_list_models_merges_a_live_perplexity_catalog_when_configured(composition, handlers):
     from decimal import Decimal
 
-    from adapters.providers.perplexity_catalog import CatalogModel
+    from adapters.providers.perplexity.catalog import CatalogModel
 
     class _FakeCatalog:
         def list_models(self):
@@ -87,7 +87,7 @@ def test_list_models_merges_a_live_perplexity_catalog_when_configured(compositio
 
 
 def test_list_models_omits_perplexity_when_the_live_catalog_fetch_fails(composition, handlers):
-    from adapters.providers.perplexity_catalog import PerplexityCatalogError
+    from adapters.providers.perplexity.catalog import PerplexityCatalogError
 
     class _FailingCatalog:
         def list_models(self):
@@ -119,7 +119,7 @@ def test_list_models_degrades_rather_than_raising_on_a_misconfigured_models_endp
 def test_composition_wires_real_adapters(composition):
     from adapters.credentials.fake import FakeCredentialAdapter
     from adapters.persistence.adapter import PersistenceAdapter
-    from adapters.providers.adapter import AIProviderAdapter
+    from adapters.providers.openai.adapter import AIProviderAdapter
 
     # Increment A: this fixture injects the in-memory fake CredentialPort
     # (see tests/api/conftest.py) so this suite runs on every platform, not
