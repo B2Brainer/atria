@@ -15,14 +15,27 @@ from adapters.providers.service import ProviderService, build_provider_dependenc
 from core.interaction.models import InteractionRequest, ProviderConfiguration
 
 
-class _UnreachableProvider:
-    def execute(self, request):
-        raise AssertionError("must not be called for an unregistered provider_id")
+class _UntouchableAttribute:
+    """A descriptor that fails the moment it is READ, not just called.
+
+    _resolve()'s KeyError must come from the provider_id dict lookup alone —
+    before any `getattr(self._source, attribute)` is reached. A plain
+    instance attribute only proves the provider's `execute()` was never
+    called; it would still pass if something touched the attribute itself
+    (e.g. to inspect it) without calling a method on it. This descriptor
+    makes any attribute ACCESS itself the failure, which is the stronger
+    guarantee Expected Behavior 1 actually requires.
+    """
+
+    def __get__(self, instance, owner):
+        raise AssertionError(
+            "must not access a provider attribute for an unregistered provider_id"
+        )
 
 
 class _Source:
-    provider_adapter = _UnreachableProvider()
-    perplexity_adapter = _UnreachableProvider()
+    provider_adapter = _UntouchableAttribute()
+    perplexity_adapter = _UntouchableAttribute()
     perplexity_catalog = None
 
 
