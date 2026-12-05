@@ -72,6 +72,80 @@ Run from the repository root unless noted.
 These are the exact steps CI (`.github/workflows/ci.yml`) runs on every push
 and pull request.
 
+## Adding an AI Provider (Provider Integration Component)
+
+Grounded in the actual, merged structure of `adapters/providers/` as of
+Increments A/B (not a proposed abstraction, and not a plugin mechanism — the
+two existing providers below are the pattern, not a scaffold to generalize
+further for a hypothetical third).
+
+1. **Add a `ProviderConfiguration`.** `api/config.py`'s `_DEFAULT_ENDPOINTS`
+   gets a new `provider_id -> default endpoint` entry (and, if the provider
+   needs a second endpoint the way Perplexity's live catalog does, its own
+   `ATRIA_PROVIDER_<ID>_..._ENDPOINT`-style override, following
+   `perplexity_models_endpoint()`'s existing convention). `credential_reference`
+   is derived automatically (`config.credential_reference(provider_id)`) — it
+   is never independently configurable.
+2. **Implement `AIProviderPort.execute()`.** A new module under
+   `adapters/providers/<provider_id>/adapter.py` implements `execute(request) ->
+   InteractionResult`, matching `openai/adapter.py` or `perplexity/adapter.py`'s
+   shape. Reuse `adapters/providers/_openai_compatible.py`'s
+   `build_chat_completion_request`/`send_request`/`parse_chat_completion_response`/
+   `require_https_or_loopback` ONLY if the new provider's wire protocol
+   genuinely is the OpenAI-compatible chat-completions shape — it is shared
+   because the protocol coincides, not because every provider must look like
+   OpenAI's.
+3. **Decide the provider's own auth-rejection vs. model-unavailable status
+   interpretation.** `_openai_compatible.send_request`'s default
+   `auth_rejection_statuses` treats 401/403 as "the credential was rejected."
+   Perplexity's adapter overrides this (`_AUTH_REJECTION_STATUSES = {401}`,
+   with 402/403/404 instead mapped to "model unavailable to this account" via
+   its own `build_error_message`) because Perplexity's own API already uses
+   403 for a non-auth reason. A new provider must make this same decision
+   deliberately from its own API's actual documented status codes, never
+   inherit the default uncritically.
+4. **Source and report pricing via `CostInfo`.** OpenAI hardcodes a static
+   `PRICING_PER_MILLION_TOKENS` table (its API returns no pricing data at
+   all); Perplexity derives pricing from its own live, authenticated
+   `PerplexityCatalogClient`. A new provider picks whichever source its own
+   API actually offers, and must never fabricate a cost when no price is
+   resolvable — `ExecutionMetrics.cost` stays `None` (never `Decimal("0")`),
+   while `input_tokens`/`output_tokens`/`duration` are still returned whenever
+   usage was actually reported. `CostInfo.source` records which pricing
+   source produced the figure (e.g. a new `"<provider>_static_table"` or
+   `"<provider>_catalog"` string, following the existing naming pattern).
+5. **Register the adapter.** `adapters/providers/service.py`'s
+   `_PROVIDER_ATTRIBUTES` maps `provider_id` to the attribute name on
+   `Composition` holding the real adapter instance; `_VALIDATABLE_PROVIDERS`
+   adds the `provider_id` only once `validate_credential()` has a real,
+   wire-compatible path for it (never probe a provider with no real execution
+   path yet — see `ProviderService.validate_credential`'s own docstring for
+   why). `api/composition.py`'s `build_provider_dependencies` constructs the
+   new adapter instance alongside the existing two. An unregistered
+   `provider_id` must keep failing fast (a clear `KeyError`, no implicit
+   fallback to another provider) before any HTTP traffic is sent — this is a
+   deliberate design decision (Increment A), not an oversight to work around.
+6. **If the provider exposes a model catalog**, add it to
+   `adapters/providers/catalog.py`'s aggregation
+   (`list_available_models`/`ModelDescriptor`) the same way Perplexity's live
+   catalog is merged with OpenAI's static list — a catalog failure degrades to
+   omitting that provider's entries, never raising `list_models()` as a whole.
+7. **Tests.** Mirror `tests/adapters/providers/test_perplexity_adapter.py`'s
+   structure (an `httpx.MockTransport`-backed unit suite covering success,
+   auth-rejection vs. model-unavailable statuses, timeout, malformed/
+   missing/invalid-typed usage, and unknown-pricing cases) for the new
+   adapter. The real-boundary integration tests in
+   `tests/api/test_provider_boundary_integration.py` already exercise the
+   `Composition`/`ProviderService` wiring generically (by `provider_id`); add
+   the new provider there only if its wiring introduces a genuinely new
+   scenario the existing OpenAI/Perplexity cases do not already cover.
+
+Explicitly not introduced by this guide: a provider registry driven by
+dynamic discovery/plugins, a shared base-adapter class beyond
+`_openai_compatible.py`'s protocol-level helpers, or any interface change to
+`AIProviderPort` itself — adding the two existing providers did not require
+any of these, and a third is added the same way.
+
 ## Distribution and Operations (Increment 6)
 
 - **Packaging:** `npm run package:mac` (inside `desktop/`) builds the
