@@ -54,14 +54,22 @@ class InteractionRecordManagement:
         total_input_tokens = 0
         total_output_tokens = 0
         total_cost = Decimal("0")
+        interactions_with_unknown_cost = 0
         for record in records:
             metrics = record.result.metrics if record.result else None
             if metrics is None:
+                interactions_with_unknown_cost += 1
                 continue
-            total_duration += metrics.duration
-            total_input_tokens += metrics.input_tokens
-            total_output_tokens += metrics.output_tokens
-            total_cost += metrics.cost
+            if metrics.duration is not None:
+                total_duration += metrics.duration
+            if metrics.input_tokens is not None:
+                total_input_tokens += metrics.input_tokens
+            if metrics.output_tokens is not None:
+                total_output_tokens += metrics.output_tokens
+            if metrics.cost is not None:
+                total_cost += metrics.cost.amount
+            else:
+                interactions_with_unknown_cost += 1
 
         latest = records[-1]
         if latest.result is None:
@@ -82,6 +90,7 @@ class InteractionRecordManagement:
             total_output_tokens=total_output_tokens,
             total_cost=total_cost,
             interaction_count=len(records),
+            interactions_with_unknown_cost=interactions_with_unknown_cost,
         )
 
     def delete_cycle(self, cycle_id: UUID) -> None:

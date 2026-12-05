@@ -170,7 +170,11 @@ def test_execute_populates_metrics_from_catalog_pricing_when_usage_is_present():
     assert result.metrics is not None
     assert result.metrics.input_tokens == 1_000_000
     assert result.metrics.output_tokens == 500_000
-    assert result.metrics.cost == Decimal("1.4") + Decimal("4.4") * Decimal("0.5")
+    assert result.metrics.cost is not None
+    assert result.metrics.cost.amount == Decimal("1.4") + Decimal("4.4") * Decimal("0.5")
+    assert result.metrics.cost.source == "perplexity_catalog"
+    assert result.metrics.cost.input_price_per_million == Decimal("1.4")
+    assert result.metrics.cost.output_price_per_million == Decimal("4.4")
     assert result.metrics.duration > 0
     assert catalog.pricing_for_calls == ["perplexity/glm-5.3"]
 
@@ -189,7 +193,7 @@ def test_execute_leaves_metrics_none_when_the_response_carries_no_usage_data():
     assert catalog.pricing_for_calls == []
 
 
-def test_execute_leaves_metrics_none_when_the_catalog_has_no_pricing_for_the_model():
+def test_execute_leaves_cost_none_when_the_catalog_has_no_pricing_for_the_model():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
@@ -200,7 +204,11 @@ def test_execute_leaves_metrics_none_when_the_catalog_has_no_pricing_for_the_mod
 
     result = adapter.execute(_request(model_id="some-unpriced-model"))
 
-    assert result.metrics is None
+    assert result.metrics is not None
+    assert result.metrics.input_tokens == 10
+    assert result.metrics.output_tokens == 5
+    assert result.metrics.duration > 0
+    assert result.metrics.cost is None
 
 
 def test_execute_raises_when_usage_data_is_malformed_instead_of_merely_missing():

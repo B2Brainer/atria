@@ -197,15 +197,16 @@ export default function ChatWorkspace({
                       {modelLabel(record.request.provider_id, record.request.model_id)}
                     </div>
                     <MessageContent content={record.result.output} />
-                    {record.result.metrics && (
-                      <>
-                        <span className="metric-chip">{record.result.metrics.duration.toFixed(2)} s</span>
+                    {record.result.metrics?.duration != null && (
+                      <span className="metric-chip">{record.result.metrics.duration.toFixed(2)} s</span>
+                    )}
+                    {record.result.metrics?.input_tokens != null &&
+                      record.result.metrics.output_tokens != null && (
                         <span className="metric-chip">
                           {record.result.metrics.input_tokens + record.result.metrics.output_tokens}{" "}
                           tokens
                         </span>
-                      </>
-                    )}
+                      )}
                     <span
                       className="view-details-link"
                       role="button"

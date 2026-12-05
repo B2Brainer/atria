@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 class ProviderConfiguration(BaseModel):
@@ -31,11 +31,51 @@ class InteractionRequest(BaseModel):
     history: list[InteractionTurn] = []
 
 
+class CostInfo(BaseModel):
+    """A monetary cost snapshot: the amount applied plus its provenance.
+
+    Not the reconciled provider invoice — an estimate derived from reported
+    usage and the rate applied at execution time (or, for a record persisted
+    before this shape existed, a historical placeholder with no per-unit
+    rate, since no such rate was recorded then and none is fabricated now).
+    """
+
+    amount: Decimal
+    currency: str = "USD"
+    source: str
+    input_price_per_million: Decimal | None = None
+    output_price_per_million: Decimal | None = None
+
+
 class ExecutionMetrics(BaseModel):
-    input_tokens: int
-    output_tokens: int
-    duration: float
-    cost: Decimal
+    """Independently optional: a missing price never discards known usage/duration."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    duration: float | None = None
+    cost: CostInfo | None = None
+    requested_model_id: str | None = None
+    reported_model_id: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _wrap_legacy_cost(cls, data: object) -> object:
+        """Read a pre-increment record's bare Decimal-as-string/number `cost`.
+
+        Before this change, `cost` was a required, bare `Decimal`. Such a
+        record's `cost` deserializes here as a `str`/`int`/`float`, not a
+        `CostInfo` mapping; wrap it without fabricating a per-unit rate that
+        was never recorded for it.
+        """
+        if not isinstance(data, dict):
+            return data
+        cost = data.get("cost")
+        if cost is None or isinstance(cost, (dict, CostInfo)):
+            return data
+        return {
+            **data,
+            "cost": {"amount": cost, "source": "historical_unrecorded"},
+        }
 
 
 class InteractionResult(BaseModel):

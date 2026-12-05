@@ -7,7 +7,12 @@ from uuid import uuid4
 
 import pytest
 from adapters.persistence.adapter import PersistenceAdapter
-from core.interaction.models import ExecutionMetrics, InteractionRequest, InteractionResult
+from core.interaction.models import (
+    CostInfo,
+    ExecutionMetrics,
+    InteractionRequest,
+    InteractionResult,
+)
 from core.records.models import InteractionRecord
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import NoResultFound
@@ -23,7 +28,12 @@ def _result(cost: Decimal = Decimal("1.230")) -> InteractionResult:
     return InteractionResult(
         output="hi there",
         status="success",
-        metrics=ExecutionMetrics(input_tokens=10, output_tokens=5, duration=0.5, cost=cost),
+        metrics=ExecutionMetrics(
+            input_tokens=10,
+            output_tokens=5,
+            duration=0.5,
+            cost=CostInfo(amount=cost, source="openai_static_table"),
+        ),
     )
 
 
@@ -270,8 +280,46 @@ def test_decimal_cost_round_trips_without_precision_loss(adapter):
 
     retrieved = adapter.get(record.id)
 
-    assert retrieved.result.metrics.cost == cost
-    assert str(retrieved.result.metrics.cost) == str(cost)
+    assert retrieved.result.metrics.cost.amount == cost
+    assert str(retrieved.result.metrics.cost.amount) == str(cost)
+
+
+def test_legacy_bare_decimal_cost_round_trips_as_historical_unrecorded(adapter):
+    # A record persisted before this increment serialized `cost` as a bare
+    # Decimal-as-string, not a CostInfo object. Write that exact legacy shape
+    # directly (bypassing today's ExecutionMetrics, which would already wrap
+    # it) to prove a pre-increment row is still readable.
+    record_id = uuid4()
+    cycle_id = uuid4()
+    legacy_payload = (
+        '{"id": "%s", "cycle_id": "%s", "sequence": 1, '
+        '"request": {"input": "hello", "provider_id": "openai", "model_id": "gpt-x", '
+        '"parameters": {}, "history": []}, '
+        '"result": {"output": "hi there", "status": "success", '
+        '"metrics": {"input_tokens": 10, "output_tokens": 5, "duration": 0.5, "cost": "1.230"}}, '
+        '"created_at": "2026-01-01T00:00:00Z"}'
+    ) % (record_id, cycle_id)
+    with adapter._engine.begin() as connection:  # noqa: SLF001 - direct legacy-row setup
+        connection.execute(
+            text(
+                "INSERT INTO interaction_records (id, cycle_id, sequence, payload) "
+                "VALUES (:id, :cycle_id, :sequence, :payload)"
+            ),
+            {
+                "id": str(record_id),
+                "cycle_id": str(cycle_id),
+                "sequence": 1,
+                "payload": legacy_payload,
+            },
+        )
+
+    retrieved = adapter.get(record_id)
+
+    assert retrieved.result.metrics.cost == CostInfo(
+        amount=Decimal("1.230"), source="historical_unrecorded"
+    )
+    assert retrieved.result.metrics.cost.input_price_per_million is None
+    assert retrieved.result.metrics.cost.output_price_per_million is None
 
 
 def test_future_migration_is_discovered_and_applied_automatically_preserving_data(

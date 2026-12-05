@@ -58,19 +58,25 @@ export default function InteractionDetailsPanel({ record, interactionType, onClo
           <div className="stat-tile-grid">
             <div className="stat-tile">
               <div className="stat-tile-label">Time</div>
-              <div className="stat-tile-value">{record.result.metrics.duration.toFixed(2)} s</div>
+              <div className="stat-tile-value">
+                {record.result.metrics.duration != null
+                  ? `${record.result.metrics.duration.toFixed(2)} s`
+                  : "Unknown"}
+              </div>
             </div>
             <div className="stat-tile">
               <div className="stat-tile-label">Input</div>
-              <div className="stat-tile-value">{record.result.metrics.input_tokens}</div>
+              <div className="stat-tile-value">{record.result.metrics.input_tokens ?? "Unknown"}</div>
             </div>
             <div className="stat-tile">
               <div className="stat-tile-label">Output</div>
-              <div className="stat-tile-value">{record.result.metrics.output_tokens}</div>
+              <div className="stat-tile-value">{record.result.metrics.output_tokens ?? "Unknown"}</div>
             </div>
             <div className="stat-tile">
               <div className="stat-tile-label">Cost</div>
-              <div className="stat-tile-value">{record.result.metrics.cost}</div>
+              <div className="stat-tile-value">
+                {record.result.metrics.cost ? record.result.metrics.cost.amount : "Cost unknown"}
+              </div>
             </div>
           </div>
         </section>

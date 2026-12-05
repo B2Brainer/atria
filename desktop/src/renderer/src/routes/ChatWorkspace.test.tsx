@@ -52,7 +52,20 @@ describe("ChatWorkspace", () => {
             result: {
               output: "hello back",
               status: "success",
-              metrics: { input_tokens: 3, output_tokens: 5, duration: 1.2345, cost: "0.01" },
+              metrics: {
+                input_tokens: 3,
+                output_tokens: 5,
+                duration: 1.2345,
+                cost: {
+                  amount: "0.01",
+                  currency: "USD",
+                  source: "openai_static_table",
+                  input_price_per_million: "0.15",
+                  output_price_per_million: "0.60",
+                },
+                requested_model_id: "gpt-4o-mini",
+                reported_model_id: "gpt-4o-mini",
+              },
             },
             created_at: new Date().toISOString(),
           },
@@ -97,6 +110,46 @@ describe("ChatWorkspace", () => {
     );
 
     expect(screen.queryByText(/tokens/)).not.toBeInTheDocument();
+  });
+
+  it("still renders the duration/token chips when metrics are present but cost is unknown (AC15)", () => {
+    render(
+      <ChatWorkspace
+        cycles={[]}
+        activeCycleId="cycle-1"
+        models={MODELS}
+        records={[
+          {
+            id: "rec-1",
+            cycle_id: "cycle-1",
+            sequence: 1,
+            request: { input: "hi", provider_id: "openai", model_id: "some-unpriced-model", parameters: {}, history: [] },
+            result: {
+              output: "hello back",
+              status: "success",
+              metrics: {
+                input_tokens: 3,
+                output_tokens: 5,
+                duration: 1.2345,
+                cost: null,
+                requested_model_id: "some-unpriced-model",
+                reported_model_id: null,
+              },
+            },
+            created_at: new Date().toISOString(),
+          },
+        ]}
+        onNewInteraction={noop}
+        onSelectCycle={noop}
+        onOpenSettings={noop}
+        onSubmit={async () => {}}
+        onViewDetails={noop}
+        onViewCycleDetails={noop}
+      />,
+    );
+
+    expect(screen.getByText("1.23 s")).toBeInTheDocument();
+    expect(screen.getByText("8 tokens")).toBeInTheDocument();
   });
 
   it("submits on Enter and clears the composer", () => {

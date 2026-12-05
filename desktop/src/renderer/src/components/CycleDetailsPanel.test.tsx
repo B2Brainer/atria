@@ -38,7 +38,20 @@ function record(id: string, sequence: number, modelId: string, hasResult: boolea
       ? {
           output: "reply",
           status: "success" as const,
-          metrics: { input_tokens: 10, output_tokens: 20, duration: 1.5, cost: "0.02" },
+          metrics: {
+            input_tokens: 10,
+            output_tokens: 20,
+            duration: 1.5,
+            cost: {
+              amount: "0.02",
+              currency: "USD",
+              source: "perplexity_catalog",
+              input_price_per_million: "1.4",
+              output_price_per_million: "4.4",
+            },
+            requested_model_id: modelId,
+            reported_model_id: modelId,
+          },
         }
       : null,
     created_at: new Date(2026, 10, 20, 10, 40 + sequence).toISOString(),
@@ -56,6 +69,7 @@ const SUMMARY = {
   total_output_tokens: 1042,
   total_cost: "1.00177",
   interaction_count: 3,
+  interactions_with_unknown_cost: 0,
 };
 
 const RECORDS = [
@@ -103,6 +117,28 @@ describe("CycleDetailsPanel", () => {
     expect(screen.getByRole("button", { name: "Export .md" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export .json" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete cycle" })).toHaveClass("btn-danger");
+  });
+
+  it("surfaces interactions_with_unknown_cost next to total_cost, so a partial total is never presented as complete (AC15)", async () => {
+    vi.mocked(atria.getCycleSummary).mockResolvedValue({
+      ...SUMMARY,
+      total_cost: "0.50",
+      interactions_with_unknown_cost: 1,
+    });
+    vi.mocked(atria.listByCycle).mockResolvedValue(RECORDS);
+    render(
+      <CycleDetailsPanel
+        cycleId="cycle-1"
+        models={MODELS}
+        onClose={noop}
+        onViewDetails={noop}
+        onDeleted={noop}
+      />,
+    );
+
+    await screen.findByText("Cycle details");
+    expect(screen.getByText("0.50")).toBeInTheDocument();
+    expect(screen.getByText(/1 interaction — total cost is partial/)).toBeInTheDocument();
   });
 
   it("invokes onViewDetails with the exact record id for each row (AC6)", async () => {

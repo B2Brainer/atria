@@ -2,11 +2,12 @@
 
 import json
 import uuid
+from decimal import Decimal
 
 import pytest
 from api.handlers import dispatch_table
 from api.rpc import RpcDispatcher
-from core.interaction.models import ExecutionMetrics, InteractionResult
+from core.interaction.models import CostInfo, ExecutionMetrics, InteractionResult
 from tests.fakes import FakeAIProviderPort
 
 
@@ -366,6 +367,104 @@ def test_get_cycle_summary_preserves_decimal_cost_precision_through_json_seriali
     # 0.10177 + 0.10177 = 0.20354 exactly, in decimal string form — a float
     # accumulation would be prone to visible trailing-digit drift here.
     assert summary["total_cost"] == "0.20354"
+
+
+def test_initiate_serializes_cost_as_a_nested_object_with_provenance(handlers, composition):
+    # AC13: the RPC wire shape for a known cost is a nested object (source,
+    # amount, per-million rates), not a bare string — asserted against the
+    # real serialized dict, not the Pydantic model in isolation.
+    handlers.set_credential("openai", "test-value")
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(
+            output="hi",
+            status="success",
+            metrics=ExecutionMetrics(
+                input_tokens=1,
+                output_tokens=2,
+                duration=0.1,
+                cost=CostInfo(
+                    amount=Decimal("0.01"),
+                    source="openai_static_table",
+                    input_price_per_million=Decimal("0.15"),
+                    output_price_per_million=Decimal("0.60"),
+                ),
+            ),
+        )
+    )
+
+    record = handlers.initiate(
+        {"input": "hello", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        str(uuid.uuid4()),
+    )
+
+    cost = record["result"]["metrics"]["cost"]
+    assert cost["amount"] == "0.01"
+    assert cost["source"] == "openai_static_table"
+    assert cost["input_price_per_million"] == "0.15"
+    assert cost["output_price_per_million"] == "0.60"
+
+
+def test_initiate_serializes_unknown_cost_as_none_not_a_fabricated_zero(handlers, composition):
+    # AC3/AC13: a record with tokens/duration but no resolvable price must
+    # serialize metrics.cost as null, never as a zero amount.
+    handlers.set_credential("openai", "test-value")
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(
+            output="hi",
+            status="success",
+            metrics=ExecutionMetrics(input_tokens=1, output_tokens=2, duration=0.1, cost=None),
+        )
+    )
+
+    record = handlers.initiate(
+        {"input": "hello", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        str(uuid.uuid4()),
+    )
+
+    assert record["result"]["metrics"]["input_tokens"] == 1
+    assert record["result"]["metrics"]["cost"] is None
+
+
+def test_get_cycle_summary_serializes_interactions_with_unknown_cost(handlers, composition):
+    # AC12/AC13: a cycle with one priced and one unpriced interaction
+    # reports a partial total_cost together with the unknown-cost count in
+    # the actual serialized RPC output.
+    handlers.set_credential("openai", "test-value")
+    cycle_id = str(uuid.uuid4())
+
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(
+            output="hi",
+            status="success",
+            metrics=ExecutionMetrics(
+                input_tokens=1,
+                output_tokens=2,
+                duration=0.1,
+                cost=CostInfo(amount=Decimal("0.01"), source="openai_static_table"),
+            ),
+        )
+    )
+    handlers.initiate(
+        {"input": "hello", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+
+    composition.provider_adapter = FakeAIProviderPort(
+        InteractionResult(
+            output="hi again",
+            status="success",
+            metrics=ExecutionMetrics(input_tokens=1, output_tokens=2, duration=0.1, cost=None),
+        )
+    )
+    handlers.initiate(
+        {"input": "again", "provider_id": "openai", "model_id": "gpt-4o-mini", "parameters": {}},
+        cycle_id,
+    )
+
+    summary = handlers.get_cycle_summary(cycle_id)
+
+    assert summary["total_cost"] == "0.01"
+    assert summary["interactions_with_unknown_cost"] == 1
 
 
 def test_get_cycle_summary_last_activity_uses_real_created_at_not_insertion_order(
