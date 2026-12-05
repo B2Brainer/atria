@@ -46,7 +46,7 @@ from adapters.providers._openai_compatible import (
     send_request,
 )
 from adapters.providers._openai_compatible import validate_credential as _validate_credential
-from adapters.providers.perplexity_catalog import PerplexityCatalogClient
+from adapters.providers.perplexity.catalog import PerplexityCatalogClient
 
 __all__ = [
     "PerplexityProviderAdapter",

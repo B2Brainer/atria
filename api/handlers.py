@@ -9,9 +9,10 @@ own `get_cycle_summary`/`delete_cycle`. `set_credential`, `get_credential_status
 `remove_credential` are thin wrappers around the already-established
 `CredentialPort` (`store()`/`get()`/`delete()`) — no new `core/ports/`
 contract is introduced to support them. `list_models` (added in the AI
-Model Selection increment) is a thin, static, non-credentialed read over
-`adapters/providers/catalog.py`'s `AVAILABLE_MODELS`, also with no new
-`core/ports/` contract. Every handler returns a JSON-safe
+Model Selection increment) is a thin delegation to
+`Composition.list_models()` (the provider integration component's catalog
+aggregation, per the Provider Integration Component effort's Increment A),
+also with no new `core/ports/` contract. Every handler returns a JSON-safe
 dict (via Pydantic's own `model_dump_json()`, round-tripped through
 `json.loads()` to preserve `Decimal`/`UUID`/`datetime` fidelity exactly as
 `adapters/persistence/adapter.py` already does) or raises — callers never see
@@ -31,8 +32,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from adapters.providers.catalog import AVAILABLE_MODELS, ModelDescriptor
-from adapters.providers.perplexity_catalog import PerplexityCatalogError
 from core.interaction.models import InteractionRequest
 
 if TYPE_CHECKING:
@@ -93,22 +92,10 @@ class Handlers:
         # live-fetch failure degrades to "OpenAI only" — this call never
         # raises on that account, preserving its existing no-argument,
         # always-succeeds contract for callers only interested in OpenAI's
-        # static entry.
-        models = list(AVAILABLE_MODELS)
-        try:
-            perplexity_models = self._composition.perplexity_catalog.list_models()
-        except PerplexityCatalogError:
-            perplexity_models = []
-        models.extend(
-            ModelDescriptor(
-                provider_id="perplexity",
-                model_id=model.model_id,
-                display_name=model.display_name,
-                context_window=None,
-            )
-            for model in perplexity_models
-        )
-        return [_to_json(model) for model in models]
+        # static entry. The merge itself lives in the provider integration
+        # component (adapters/providers/catalog.py's list_available_models,
+        # via Composition.list_models) — this handler only serializes it.
+        return [_to_json(model) for model in self._composition.list_models()]
 
     def set_credential(self, provider_id: str, secret: str) -> dict:
         reference = self._provider_credential_reference(provider_id)

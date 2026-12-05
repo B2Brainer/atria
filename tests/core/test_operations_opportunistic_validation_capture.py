@@ -13,7 +13,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from adapters.credentials.fake import FakeCredentialAdapter
-from adapters.providers.adapter import AIProviderAdapter, ProviderResponseError
+from adapters.providers.openai.adapter import AIProviderAdapter, ProviderResponseError
 from core.interaction.models import InteractionRequest, ProviderConfiguration
 from core.interaction.operations import InteractionManagement
 from core.records.operations import InteractionRecordManagement
