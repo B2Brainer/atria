@@ -57,10 +57,10 @@ export function formatRecordAsMarkdown(record: InteractionRecord, headingLevel =
   if (record.result?.metrics) {
     const metrics = record.result.metrics;
     lines.push(`${h2} Metrics`, "");
-    lines.push(`- Input tokens: ${metrics.input_tokens}`);
-    lines.push(`- Output tokens: ${metrics.output_tokens}`);
-    lines.push(`- Duration: ${metrics.duration} s`);
-    lines.push(`- Cost: ${metrics.cost}`);
+    lines.push(`- Input tokens: ${metrics.input_tokens ?? "unknown"}`);
+    lines.push(`- Output tokens: ${metrics.output_tokens ?? "unknown"}`);
+    lines.push(`- Duration: ${metrics.duration != null ? `${metrics.duration} s` : "unknown"}`);
+    lines.push(`- Cost: ${metrics.cost ? metrics.cost.amount : "unknown"}`);
     lines.push("");
   }
 

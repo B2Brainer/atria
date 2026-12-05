@@ -28,6 +28,7 @@ from decimal import Decimal
 
 import httpx
 from core.interaction.models import (
+    CostInfo,
     ExecutionMetrics,
     InteractionRequest,
     InteractionResult,
@@ -187,20 +188,34 @@ class PerplexityProviderAdapter(AIProviderPort):
         if error is not None:
             raise error
 
+        reported_model_id = payload.get("model")
+        if not isinstance(reported_model_id, str):
+            reported_model_id = None
+
         # Never raises on a catalog failure: an unreachable catalog or a
         # model absent from it both mean "no price can be derived right
         # now" — identical treatment to the OpenAI adapter's own
-        # pricing-table-miss case.
+        # pricing-table-miss case. Tokens/duration already observed are
+        # still returned, with cost left unknown rather than fabricated.
         pricing = self._catalog.pricing_for(model_id)
-        if pricing is None:
-            return None
-
-        input_price, output_price = pricing
-        cost = (input_tokens * input_price + output_tokens * output_price) / Decimal(1_000_000)
+        cost = None
+        if pricing is not None:
+            input_price, output_price = pricing
+            amount = (input_tokens * input_price + output_tokens * output_price) / Decimal(
+                1_000_000
+            )
+            cost = CostInfo(
+                amount=amount,
+                source="perplexity_catalog",
+                input_price_per_million=input_price,
+                output_price_per_million=output_price,
+            )
 
         return ExecutionMetrics(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             duration=response.extensions["atria_duration"],
             cost=cost,
+            requested_model_id=model_id,
+            reported_model_id=reported_model_id,
         )

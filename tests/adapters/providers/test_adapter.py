@@ -136,8 +136,13 @@ def test_execute_populates_metrics_when_the_response_carries_usage_data_for_a_pr
     assert result.metrics is not None
     assert result.metrics.input_tokens == 1_000_000
     assert result.metrics.output_tokens == 500_000
-    assert result.metrics.cost == Decimal("0.15") + Decimal("0.60") * Decimal("0.5")
+    assert result.metrics.cost is not None
+    assert result.metrics.cost.amount == Decimal("0.15") + Decimal("0.60") * Decimal("0.5")
+    assert result.metrics.cost.source == "openai_static_table"
+    assert result.metrics.cost.input_price_per_million == Decimal("0.15")
+    assert result.metrics.cost.output_price_per_million == Decimal("0.60")
     assert result.metrics.duration > 0
+    assert result.metrics.requested_model_id == "gpt-4o-mini"
 
 
 def test_execute_leaves_metrics_none_when_the_response_carries_no_usage_data():
@@ -220,7 +225,7 @@ def test_execute_raises_on_boolean_token_values_for_a_priced_model():
         adapter.execute(_request())
 
 
-def test_execute_leaves_metrics_none_when_the_requested_model_has_no_pricing_entry():
+def test_execute_leaves_cost_none_when_the_requested_model_has_no_pricing_entry():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
@@ -233,7 +238,11 @@ def test_execute_leaves_metrics_none_when_the_requested_model_has_no_pricing_ent
 
     result = adapter.execute(_request(model_id="some-unpriced-model"))
 
-    assert result.metrics is None
+    assert result.metrics is not None
+    assert result.metrics.input_tokens == 10
+    assert result.metrics.output_tokens == 5
+    assert result.metrics.duration > 0
+    assert result.metrics.cost is None
 
 
 def test_execute_prices_by_the_requested_model_id_not_the_response_echoed_model():
@@ -257,7 +266,10 @@ def test_execute_prices_by_the_requested_model_id_not_the_response_echoed_model(
     result = adapter.execute(_request(model_id="gpt-4o-mini"))
 
     assert result.metrics is not None
-    assert result.metrics.cost == Decimal("0.15") + Decimal("0.60") * Decimal("0.5")
+    assert result.metrics.cost is not None
+    assert result.metrics.cost.amount == Decimal("0.15") + Decimal("0.60") * Decimal("0.5")
+    assert result.metrics.requested_model_id == "gpt-4o-mini"
+    assert result.metrics.reported_model_id == "gpt-4o-mini-2024-07-18"
 
 
 def test_execute_raises_on_a_non_2xx_response():

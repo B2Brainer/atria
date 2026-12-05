@@ -24,7 +24,48 @@ function markdownRecord(): InteractionRecord {
     result: {
       output: "# Answer\n\nIt is **4**.",
       status: "success",
-      metrics: { input_tokens: 3, output_tokens: 5, duration: 1.2345, cost: "0.01" },
+      metrics: {
+        input_tokens: 3,
+        output_tokens: 5,
+        duration: 1.2345,
+        cost: {
+          amount: "0.01",
+          currency: "USD",
+          source: "openai_static_table",
+          input_price_per_million: "0.15",
+          output_price_per_million: "0.60",
+        },
+        requested_model_id: "gpt-4o-mini",
+        reported_model_id: "gpt-4o-mini",
+      },
+    },
+    created_at: new Date().toISOString(),
+  };
+}
+
+function recordWithUnknownCost(): InteractionRecord {
+  return {
+    id: "rec-unknown-cost",
+    cycle_id: "cycle-1",
+    sequence: 1,
+    request: {
+      input: "What's next?",
+      provider_id: "openai",
+      model_id: "some-unpriced-model",
+      parameters: {},
+      history: [],
+    },
+    result: {
+      output: "Here you go.",
+      status: "success",
+      metrics: {
+        input_tokens: 3,
+        output_tokens: 5,
+        duration: 1.2345,
+        cost: null,
+        requested_model_id: "some-unpriced-model",
+        reported_model_id: null,
+      },
     },
     created_at: new Date().toISOString(),
   };
@@ -56,6 +97,23 @@ describe("InteractionDetailsPanel", () => {
       (el) => el.textContent,
     );
     expect(tileValues).toEqual(["1.23 s", "3", "5", "0.01"]);
+  });
+
+  it("renders tokens/duration and an explicit unknown-cost indicator when cost is null (AC15)", () => {
+    render(
+      <InteractionDetailsPanel
+        record={recordWithUnknownCost()}
+        interactionType="clean"
+        onClose={() => {}}
+      />,
+    );
+
+    const grid = document.querySelector(".stat-tile-grid");
+    const tileValues = Array.from(grid?.querySelectorAll(".stat-tile-value") ?? []).map(
+      (el) => el.textContent,
+    );
+    expect(tileValues).toEqual(["1.23 s", "3", "5", "Cost unknown"]);
+    expect(document.body.textContent).not.toContain("undefined");
   });
 
   it("renders no delete/remove-record control (AC9 historical)", () => {
@@ -153,7 +211,20 @@ describe("InteractionDetailsPanel", () => {
       result: {
         output: "Here you go.",
         status: "completed",
-        metrics: { input_tokens: 512, output_tokens: 128, duration: 1.84, cost: "0.0007" },
+        metrics: {
+          input_tokens: 512,
+          output_tokens: 128,
+          duration: 1.84,
+          cost: {
+            amount: "0.0007",
+            currency: "USD",
+            source: "openai_static_table",
+            input_price_per_million: "0.15",
+            output_price_per_million: "0.60",
+          },
+          requested_model_id: "gpt-4o-mini",
+          reported_model_id: "gpt-4o-mini",
+        },
       },
       created_at: "2026-12-01T14:03:22.104Z",
     };
@@ -184,7 +255,7 @@ describe("InteractionDetailsPanel", () => {
     expect(exported).toContain(String(record.result!.metrics!.input_tokens));
     expect(exported).toContain(String(record.result!.metrics!.output_tokens));
     expect(exported).toContain(String(record.result!.metrics!.duration));
-    expect(exported).toContain(record.result!.metrics!.cost);
+    expect(exported).toContain(record.result!.metrics!.cost!.amount);
     expect(exported).toContain("temperature");
     expect(exported).toContain("Hello");
     expect(exported).toContain("Hi, how can I help?");

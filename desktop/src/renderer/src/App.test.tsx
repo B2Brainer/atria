@@ -121,6 +121,7 @@ describe("App", () => {
       total_output_tokens: 1,
       total_cost: "0.01",
       interaction_count: 1,
+      interactions_with_unknown_cost: 0,
     });
 
     render(<App />);
@@ -167,6 +168,7 @@ describe("App", () => {
       total_output_tokens: 1,
       total_cost: "0.01",
       interaction_count: 1,
+      interactions_with_unknown_cost: 0,
     });
     vi.mocked(atria.listCycles).mockResolvedValue(["cycle-1"]);
     vi.mocked(atria.deleteCycle).mockResolvedValue({ success: true });
@@ -233,6 +235,7 @@ describe("App", () => {
       total_output_tokens: 1,
       total_cost: "0.01",
       interaction_count: 1,
+      interactions_with_unknown_cost: 0,
     });
 
     render(<App />);
@@ -317,6 +320,7 @@ describe("App", () => {
       total_output_tokens: 1,
       total_cost: "0.01",
       interaction_count: 1,
+      interactions_with_unknown_cost: 0,
     });
     vi.mocked(atria.getCredentialStatus).mockResolvedValue({
       configured: false,

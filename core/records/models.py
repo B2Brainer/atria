@@ -40,3 +40,4 @@ class CycleSummary(BaseModel):
     total_output_tokens: int
     total_cost: Decimal
     interaction_count: int
+    interactions_with_unknown_cost: int

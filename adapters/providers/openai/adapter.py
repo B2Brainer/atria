@@ -18,9 +18,9 @@ OpenAI's response carries token counts but no monetary cost, so cost is
 computed from ``PRICING_PER_MILLION_TOKENS`` (USD per 1,000,000 tokens),
 keyed by the REQUESTED ``model_id`` — not the ``model`` OpenAI's response
 echoes back, which is often a more specific, versioned string. A
-``model_id`` absent from that table is treated the same as a response with
-no usage data at all (``ExecutionMetrics`` stays ``None``) — cost cannot be
-derived, so metrics as a whole are not fabricated.
+``model_id`` absent from that table leaves ``ExecutionMetrics.cost`` as
+``None`` (never ``Decimal("0")``); the tokens/duration already observed are
+still returned.
 
 Expansion 05 (Perplexity Integration) extracted this adapter's request-
 building, HTTPS enforcement, HTTP send/error handling, and response-parsing
@@ -40,6 +40,7 @@ from decimal import Decimal
 
 import httpx
 from core.interaction.models import (
+    CostInfo,
     ExecutionMetrics,
     InteractionRequest,
     InteractionResult,
@@ -181,22 +182,36 @@ class AIProviderAdapter(AIProviderPort):
         if error is not None:
             raise error
 
+        reported_model_id = payload.get("model")
+        if not isinstance(reported_model_id, str):
+            reported_model_id = None
+
         # Priced by the model_id THIS request asked for, not payload["model"]:
         # OpenAI's response often echoes a more specific, versioned model
         # string (e.g. "gpt-4o-mini-2024-07-18") that would never match a
-        # pricing-table entry keyed by the configured alias.
+        # pricing-table entry keyed by the configured alias. reported_model_id
+        # is recorded for observability only and never substituted here.
         pricing = PRICING_PER_MILLION_TOKENS.get(model_id)
-        if pricing is None:
-            # A model this adapter has no pricing for: cost cannot be
-            # derived, so metrics as a whole are left absent.
-            return None
-
-        input_price, output_price = pricing
-        cost = (input_tokens * input_price + output_tokens * output_price) / Decimal(1_000_000)
+        cost = None
+        if pricing is not None:
+            # A model this adapter has no pricing for: cost stays unknown,
+            # but the tokens/duration already observed are never discarded.
+            input_price, output_price = pricing
+            amount = (input_tokens * input_price + output_tokens * output_price) / Decimal(
+                1_000_000
+            )
+            cost = CostInfo(
+                amount=amount,
+                source="openai_static_table",
+                input_price_per_million=input_price,
+                output_price_per_million=output_price,
+            )
 
         return ExecutionMetrics(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             duration=response.extensions["atria_duration"],
             cost=cost,
+            requested_model_id=model_id,
+            reported_model_id=reported_model_id,
         )

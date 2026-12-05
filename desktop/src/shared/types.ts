@@ -3,11 +3,21 @@
 // Mirrors core/interaction/models.py and core/records/models.py field-for-field;
 // no field is added here beyond what those models already establish.
 
+export interface CostInfo {
+  amount: string;
+  currency: string;
+  source: string;
+  input_price_per_million: string | null;
+  output_price_per_million: string | null;
+}
+
 export interface ExecutionMetrics {
-  input_tokens: number;
-  output_tokens: number;
-  duration: number;
-  cost: string;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  duration: number | null;
+  cost: CostInfo | null;
+  requested_model_id: string | null;
+  reported_model_id: string | null;
 }
 
 export interface InteractionResult {
@@ -49,6 +59,7 @@ export interface CycleSummary {
   total_output_tokens: number;
   total_cost: string;
   interaction_count: number;
+  interactions_with_unknown_cost: number;
 }
 
 export interface ModelDescriptor {

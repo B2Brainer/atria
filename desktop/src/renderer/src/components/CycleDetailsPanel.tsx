@@ -177,6 +177,15 @@ export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDeta
           <span className="detail-row-label">Interactions</span>
           <span className="detail-row-value">{summary.interaction_count}</span>
         </div>
+        {summary.interactions_with_unknown_cost > 0 && (
+          <div className="detail-row">
+            <span className="detail-row-label">Unknown cost</span>
+            <span className="detail-row-value">
+              {summary.interactions_with_unknown_cost} interaction
+              {summary.interactions_with_unknown_cost === 1 ? "" : "s"} — total cost is partial
+            </span>
+          </div>
+        )}
       </section>
 
       <section>
@@ -192,14 +201,15 @@ export default function CycleDetailsPanel({ cycleId, models, onClose, onViewDeta
                 </span>
               </div>
               <div className="cycle-interaction-row-input">{record.request.input.slice(0, 60)}</div>
-              {record.result?.metrics && (
-                <>
-                  <span className="metric-chip">{record.result.metrics.duration.toFixed(2)} s</span>
+              {record.result?.metrics?.duration != null && (
+                <span className="metric-chip">{record.result.metrics.duration.toFixed(2)} s</span>
+              )}
+              {record.result?.metrics?.input_tokens != null &&
+                record.result.metrics.output_tokens != null && (
                   <span className="metric-chip">
                     {record.result.metrics.input_tokens + record.result.metrics.output_tokens} tokens
                   </span>
-                </>
-              )}
+                )}
               <span
                 className="view-details-link"
                 role="button"

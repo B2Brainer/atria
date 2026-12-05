@@ -4,7 +4,12 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from core.interaction.models import ExecutionMetrics, InteractionRequest, InteractionResult
+from core.interaction.models import (
+    CostInfo,
+    ExecutionMetrics,
+    InteractionRequest,
+    InteractionResult,
+)
 from core.records.models import InteractionRecord
 from core.records.operations import InteractionRecordManagement
 from tests.fakes import FakePersistencePort
@@ -14,11 +19,18 @@ def _request(model_id: str = "claude") -> InteractionRequest:
     return InteractionRequest(input="hi", provider_id="anthropic", model_id=model_id)
 
 
-def _result(status: str = "success", cost: Decimal = Decimal("0.01")) -> InteractionResult:
+def _result(
+    status: str = "success", cost: Decimal | None = Decimal("0.01")
+) -> InteractionResult:
     return InteractionResult(
         output="hi",
         status=status,
-        metrics=ExecutionMetrics(input_tokens=10, output_tokens=5, duration=1.5, cost=cost),
+        metrics=ExecutionMetrics(
+            input_tokens=10,
+            output_tokens=5,
+            duration=1.5,
+            cost=CostInfo(amount=cost, source="openai_static_table") if cost is not None else None,
+        ),
     )
 
 
@@ -134,6 +146,57 @@ def test_get_cycle_summary_aggregates_only_over_records_with_metrics():
     assert summary.total_output_tokens == 5
     assert summary.total_cost == Decimal("0.01")
     assert summary.interaction_count == 2
+    assert summary.interactions_with_unknown_cost == 1
+
+
+def test_get_cycle_summary_preserves_tokens_and_duration_when_cost_is_unknown():
+    # A record with metrics but no resolvable cost: tokens/duration still
+    # aggregate; total_cost excludes it, and the unknown-cost counter tracks it.
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    priced = InteractionRecord(
+        cycle_id=cycle_id,
+        sequence=1,
+        request=_request("claude"),
+        result=_result(cost=Decimal("0.01")),
+    )
+    unpriced = InteractionRecord(
+        cycle_id=cycle_id,
+        sequence=2,
+        request=_request("gpt-4o"),
+        result=_result(cost=None),
+    )
+    persistence.save(priced)
+    persistence.save(unpriced)
+
+    summary = records.get_cycle_summary(cycle_id)
+
+    assert summary.total_duration == 3.0
+    assert summary.total_input_tokens == 20
+    assert summary.total_output_tokens == 10
+    assert summary.total_cost == Decimal("0.01")
+    assert summary.interaction_count == 2
+    assert summary.interactions_with_unknown_cost == 1
+
+
+def test_get_cycle_summary_all_unknown_cost_reports_zero_with_full_unknown_count():
+    persistence = FakePersistencePort()
+    records = InteractionRecordManagement(persistence)
+    cycle_id = uuid4()
+    first = InteractionRecord(
+        cycle_id=cycle_id, sequence=1, request=_request("claude"), result=_result(cost=None)
+    )
+    second = InteractionRecord(
+        cycle_id=cycle_id, sequence=2, request=_request("gpt-4o"), result=_result(cost=None)
+    )
+    persistence.save(first)
+    persistence.save(second)
+
+    summary = records.get_cycle_summary(cycle_id)
+
+    assert summary.total_cost == Decimal("0")
+    assert summary.interactions_with_unknown_cost == summary.interaction_count == 2
 
 
 def test_get_cycle_summary_status_is_completed_when_latest_record_succeeded():

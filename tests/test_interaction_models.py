@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 from core.interaction.models import (
+    CostInfo,
     ExecutionMetrics,
     InteractionRequest,
     InteractionResult,
@@ -50,12 +51,88 @@ def test_interaction_request_without_a_history_key_deserializes_with_empty_histo
 
 def test_execution_metrics_fields():
     metrics = ExecutionMetrics(
-        input_tokens=10, output_tokens=20, duration=1.5, cost=Decimal("0.003")
+        input_tokens=10,
+        output_tokens=20,
+        duration=1.5,
+        cost=CostInfo(amount=Decimal("0.003"), source="openai_static_table"),
     )
     assert metrics.input_tokens == 10
     assert metrics.output_tokens == 20
     assert metrics.duration == 1.5
-    assert metrics.cost == Decimal("0.003")
+    assert metrics.cost.amount == Decimal("0.003")
+
+
+def test_execution_metrics_fields_are_independently_optional():
+    metrics = ExecutionMetrics()
+    assert metrics.input_tokens is None
+    assert metrics.output_tokens is None
+    assert metrics.duration is None
+    assert metrics.cost is None
+    assert metrics.requested_model_id is None
+    assert metrics.reported_model_id is None
+
+    partial = ExecutionMetrics(input_tokens=10, duration=1.5)
+    assert partial.input_tokens == 10
+    assert partial.duration == 1.5
+    assert partial.output_tokens is None
+    assert partial.cost is None
+
+
+def test_cost_info_requires_amount_and_source():
+    with pytest.raises(ValidationError):
+        CostInfo()
+
+    cost = CostInfo(amount=Decimal("0.5"), source="openai_static_table")
+    assert cost.currency == "USD"
+    assert cost.input_price_per_million is None
+    assert cost.output_price_per_million is None
+
+
+def test_execution_metrics_reads_legacy_bare_decimal_cost():
+    legacy_payload = {
+        "input_tokens": 10,
+        "output_tokens": 20,
+        "duration": 1.5,
+        "cost": "0.003",
+    }
+    metrics = ExecutionMetrics.model_validate(legacy_payload)
+    assert metrics.cost == CostInfo(amount=Decimal("0.003"), source="historical_unrecorded")
+    assert metrics.cost.input_price_per_million is None
+    assert metrics.cost.output_price_per_million is None
+
+
+def test_execution_metrics_rejects_a_cost_shape_the_legacy_format_never_produced():
+    # A bool or a list was never a valid legacy `cost` (that format only ever
+    # serialized a Decimal-as-string/number) — such a shape must be rejected
+    # by ExecutionMetrics' own field validation, not silently mislabeled as
+    # "historical_unrecorded" and then coerced into some other value.
+    with pytest.raises(ValidationError):
+        ExecutionMetrics.model_validate({"cost": True})
+    with pytest.raises(ValidationError):
+        ExecutionMetrics.model_validate({"cost": [1, 2]})
+
+
+def test_cost_info_rejects_a_non_finite_amount():
+    with pytest.raises(ValidationError):
+        CostInfo(amount=Decimal("NaN"), source="openai_static_table")
+    with pytest.raises(ValidationError):
+        CostInfo(amount=Decimal("Infinity"), source="openai_static_table")
+
+
+def test_execution_metrics_rejects_a_legacy_cost_that_is_not_finite():
+    # The same guard applies when a non-finite amount arrives through the
+    # legacy-wrap path, e.g. a corrupted pre-increment payload.
+    with pytest.raises(ValidationError):
+        ExecutionMetrics.model_validate({"cost": "NaN"})
+
+
+def test_execution_metrics_truncates_an_overlong_reported_model_id():
+    # reported_model_id is untrusted, provider-echoed content; it must never
+    # be persisted/served unbounded.
+    overlong = "x" * 500
+    metrics = ExecutionMetrics.model_validate({"reported_model_id": overlong})
+    assert len(metrics.reported_model_id) == 200
+    assert metrics.reported_model_id == "x" * 200
 
 
 def test_interaction_result_metrics_is_optional():
@@ -65,7 +142,12 @@ def test_interaction_result_metrics_is_optional():
     result_with_metrics = InteractionResult(
         output="hi",
         status="success",
-        metrics=ExecutionMetrics(input_tokens=1, output_tokens=1, duration=0.1, cost=Decimal("0")),
+        metrics=ExecutionMetrics(
+            input_tokens=1,
+            output_tokens=1,
+            duration=0.1,
+            cost=CostInfo(amount=Decimal("0"), source="openai_static_table"),
+        ),
     )
     assert result_with_metrics.metrics is not None
 
