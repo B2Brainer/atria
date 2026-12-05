@@ -60,7 +60,7 @@ def _request(provider_id: str, model_id: str, history: list | None = None) -> di
 def test_openai_vs_perplexity_comparison_attributes_persisted_records_correctly(
     handlers, composition
 ):
-    handlers.set_credential("openai", "sk-openai-secret")
+    handlers.set_credential("openai", "test-openai-secret-value")
     handlers.set_credential("perplexity", "pplx-secret")
 
     composition.provider_adapter._client = _mock_client(
@@ -98,7 +98,7 @@ def test_openai_vs_perplexity_comparison_attributes_persisted_records_correctly(
 
 
 def test_multi_turn_conversation_with_mid_conversation_provider_switch(handlers, composition):
-    handlers.set_credential("openai", "sk-openai-secret")
+    handlers.set_credential("openai", "test-openai-secret-value")
     handlers.set_credential("perplexity", "pplx-secret")
 
     composition.provider_adapter._client = _mock_client(
@@ -134,7 +134,7 @@ def test_multi_turn_conversation_with_mid_conversation_provider_switch(handlers,
 
 
 def test_authentication_failure_is_distinguished_from_model_unavailable(handlers, composition):
-    handlers.set_credential("openai", "sk-openai-secret")
+    handlers.set_credential("openai", "test-openai-secret-value")
     handlers.set_credential("perplexity", "pplx-secret")
 
     composition.provider_adapter._client = _mock_client(
@@ -168,7 +168,7 @@ def test_authentication_failure_is_distinguished_from_model_unavailable(handlers
 def test_timeout_surfaces_as_provider_response_error_with_no_leaked_credential(
     handlers, composition
 ):
-    secret = "sk-openai-timeout-secret-value"
+    secret = "test-openai-timeout-secret-value"
     handlers.set_credential("openai", secret)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -190,7 +190,7 @@ def test_timeout_surfaces_as_provider_response_error_with_no_leaked_credential(
 
 
 def test_malformed_response_surfaces_through_to_the_real_boundary(handlers, composition):
-    handlers.set_credential("openai", "sk-openai-secret")
+    handlers.set_credential("openai", "test-openai-secret-value")
 
     composition.provider_adapter._client = _mock_client(
         lambda request: httpx.Response(200, content=b"not json at all")
@@ -245,7 +245,7 @@ def test_catalog_unavailability_never_destroys_a_result(handlers, composition):
 
 
 def test_valid_usage_with_unknown_pricing_is_counted_in_cycle_aggregation(handlers, composition):
-    handlers.set_credential("openai", "sk-openai-secret")
+    handlers.set_credential("openai", "test-openai-secret-value")
 
     composition.provider_adapter._client = _mock_client(
         lambda request: httpx.Response(
