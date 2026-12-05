@@ -216,16 +216,19 @@ def test_catalog_unavailability_never_destroys_a_result(handlers, composition):
         )
     )
 
-    from adapters.providers.perplexity.catalog import PerplexityCatalogError
-
-    class _FailingCatalog:
-        def pricing_for(self, model_id: str):
-            raise PerplexityCatalogError("unreachable")
-
-        def list_models(self):
-            raise PerplexityCatalogError("unreachable")
-
-    composition.perplexity_catalog = _FailingCatalog()
+    # PerplexityProviderAdapter captures its catalog reference at construction
+    # time (adapter.py:97, `self._catalog = catalog`) and never re-reads it off
+    # `composition` — unlike ProviderService.list_models(), which reads
+    # `composition.perplexity_catalog` live on every call. Reassigning
+    # `composition.perplexity_catalog` to a stub object would therefore be a
+    # no-op for this execute() path: the adapter would keep calling the ORIGINAL
+    # catalog instance. Mutating that same shared instance's own `_client`
+    # (not reassigning the `composition.perplexity_catalog` attribute) is what
+    # actually reaches the adapter, and keeps this test mocking HTTP only at
+    # the transport edge, consistent with every other test in this file.
+    composition.perplexity_catalog._client = _mock_client(
+        lambda request: httpx.Response(503, text="catalog unavailable")
+    )
 
     cycle_id = str(uuid.uuid4())
     record = handlers.initiate(

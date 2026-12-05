@@ -95,12 +95,13 @@ def test_openai_vs_perplexity_real_api_comparison_persists_distinct_records(tmp_
         assert openai_record.result.output
         assert perplexity_record.result.output
 
-        for key, record in (
-            (OPENAI_API_KEY, openai_record),
-            (PERPLEXITY_API_KEY, perplexity_record),
-        ):
+        # Each key checked against BOTH records, not only its own: a
+        # cross-provider leak (e.g. the OpenAI key surfacing in the
+        # Perplexity record) would otherwise go undetected.
+        for key in (OPENAI_API_KEY, PERPLEXITY_API_KEY):
             secret_fragment = key[-8:]
-            assert secret_fragment not in str(record)
+            for record in (openai_record, perplexity_record):
+                assert secret_fragment not in str(record)
     finally:
         credentials.delete("openai-acceptance-test")
         credentials.delete("perplexity-acceptance-test")
